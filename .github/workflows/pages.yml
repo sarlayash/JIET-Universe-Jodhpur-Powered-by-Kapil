@@ -1,0 +1,38 @@
+name: Deploy JIET Code Lab to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Prepare the frontend
+        run: |
+          mkdir _site
+          cp dist/index.html dist/style.css dist/app.js dist/schedule.js _site/
+          cp -R dist/assets _site/
+          touch _site/.nojekyll
+          sed -i "s|fetch('/api/|fetch('https://jiet-code-lab-by-kapil.stableflea2048.chatgpt.site/api/|g" _site/app.js
+          node --check --input-type=module < _site/app.js
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: publish
+        uses: actions/deploy-pages@v4
