@@ -30,7 +30,9 @@ GitHub Actions deploys the public frontend from main. The Sites Worker provides 
 
 ## Enable code execution
 
-Set JIET_JUDGE0_URL to an institution-managed Judge0 CE API URL and optionally set JIET_JUDGE0_TOKEN. The expected language IDs are 50 for C, 54 for C++, 62 for Java, and 71 for Python. Disable network access for submitted programs at the compiler service.
+The default online runner uses Compiler Explorer’s sandbox for C (GCC 14, C11), C++ (GCC 14, C++17), Java (JDK 21) and Python (3.12). Only source code, program input and compiler settings are forwarded. Diagnostic code storage is disabled. In Java, the runner adapts top-level public declarations for the sandbox’s fixed filename. The editor and saved downloads keep the original source. Runs are limited per learner and across the shared runner.
+
+Set JIET_JUDGE0_URL and optionally JIET_JUDGE0_TOKEN to use an institution-managed Judge0 CE API instead. The Judge0 language IDs are 50 (C), 54 (C++), 62 (Java) and 71 (Python). Disable networking in submitted programs on that service. Set JIET_PUBLIC_RUNNER=off to disable the default public runner.
 
 ## Artwork
 

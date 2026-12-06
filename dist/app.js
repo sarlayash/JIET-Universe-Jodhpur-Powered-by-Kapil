@@ -8,7 +8,7 @@ const read = key => { try { return localStorage.getItem(key); } catch { return n
 const write = (key,value) => { try { localStorage.setItem(key,value); } catch {} };
 const fullDate = new Intl.DateTimeFormat('en-IN', {timeZone:'Asia/Kolkata', dateStyle:'long'});
 const clock = new Intl.DateTimeFormat('en-IN', {timeZone:'Asia/Kolkata', timeStyle:'medium'});
-let serverOffset = 0, runner = false;
+let serverOffset = 0, runner = false, runnerName = '';
 let name = '';
 let activeKey = '', renderVersion = 0;
 const now = () => new Date(Date.now()+serverOffset);
@@ -258,6 +258,7 @@ async function sync() {
         const data = await response.json();
         if (!Number.isFinite(data.now)) return;
         runner = data.runner;
+        runnerName = typeof data.runnerProvider==='string'?data.runnerProvider:'';
         serverOffset = data.now-Date.now();
         if (Number.isFinite(data.visitors))
             document.querySelector('#visitors').textContent = new Intl.NumberFormat('en-IN').format(data.visitors) + ' distinct browsers';
@@ -328,7 +329,7 @@ function drawLesson(slot, payload) {
         card('Coding workspace','<div class="toolbar"><label for="lang">Language</label><select id="lang">'+languages.map(lang=>'<option>'+escape(lang)+'</option>').join('')+
         '</select><button id="load-code" class="secondary">Load solution</button><button id="download" class="secondary">Download code</button></div><label class="sr-only" for="editor">Source code</label><textarea id="editor" class="editor" spellcheck="false" autocapitalize="off"></textarea><label for="stdin">Program input</label><textarea id="stdin" class="input" spellcheck="false">'+escape(input)+
         '</textarea><div class="toolbar"><button id="run"'+(runner&&!offlineMode?'':' disabled')+'>Run code</button><button id="sample" class="secondary">Show sample result</button></div>'+
-        (runner&&!offlineMode?'<p class="status where">Code and input are sent to the lab’s compiler when you run them.</p>':'<p class="status where">Live execution requires a configured compiler. You can edit, download and inspect the worked sample here.</p>')+
+        (offlineMode?'<p class="status where">Go online to run code.</p>':runner?'<p class="status where">Run code sends only the current source and program input to '+escape(runnerName||'the lab compiler')+'.</p>':'<p class="status where">The live compiler is temporarily unavailable. You can still edit, download and inspect the worked sample.</p>')+
         '<pre id="output" role="status">Output appears here.</pre>')+'</div>'+
         '<div class="full">'+card('Compare approaches','<div class="table-scroll"><table><thead><tr><th scope="col">Approach</th><th scope="col">Method and complexity</th></tr></thead><tbody>'+
         [ordinary,best,smart].map((item,i)=>'<tr><th scope="row">'+groups[i]+'</th><td>'+escape(item)+'</td></tr>').join('')+'</tbody></table></div>')+'</div>'+
@@ -379,8 +380,9 @@ function drawLesson(slot, payload) {
     };
     document.querySelector('#sample').onclick = ()=>{output.textContent='Worked sample result\n'+expected+'\n\n'+frames.at(-1);};
     run.onclick = async ()=>{
+        if (!editor.value.trim()) {output.textContent='Enter source code before running.';editor.focus();return;}
         run.disabled = true;
-        output.textContent = 'Running…';
+        output.textContent = 'Compiling and running…';
         try {
             const response = await apiRequest('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({language:select.value,code:editor.value,input:document.querySelector('#stdin').value})});
             const data = await response.json();

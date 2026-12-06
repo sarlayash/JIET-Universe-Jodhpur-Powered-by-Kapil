@@ -13,6 +13,68 @@ async function registerVisitor(request,db) {
     }
     return db.prepare('SELECT COUNT(*) AS total FROM lab_visitors').first('total');
 }
+
+const compilerExplorer = {
+    C:{id:'cg142',flags:'-std=c11'},
+    'C++':{id:'g142',flags:'-std=c++17'},
+    Java:{id:'java2102',flags:''},
+    Python:{id:'python312',flags:''}
+};
+const runnerProvider = env => !env.DB ? null :
+    env.JIET_JUDGE0_URL ? 'Judge0' : env.JIET_PUBLIC_RUNNER==='off' ? null : 'Compiler Explorer';
+
+// The remote Java compiler names the input example.java. Remove only top-level
+// public modifiers from the submitted copy, preserving byte positions and line numbers.
+function javaSourceForRunner(source) {
+    const tokens=/\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"""(?:\\[\s\S]|(?!""")[\s\S])*?(?:"""|$)|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[A-Za-z_$][\w$]*|[{}]/g;
+    let depth=0;
+    return source.replace(tokens,token=>{
+        if(token==='{') depth++;
+        else if(token==='}') depth=Math.max(0,depth-1);
+        else if(token==='public' && depth===0) return ' '.repeat(token.length);
+        return token;
+    });
+}
+function compilerText(lines) {
+    return Array.isArray(lines) ? lines.map(line=>typeof line?.text==='string'?line.text:'')
+        .join('\n').replace(/\u001b\[[0-?]*[ -/]*[@-~]/g,'').slice(0,8000) : '';
+}
+async function runPublic(body) {
+    const {id,flags}=compilerExplorer[body.language];
+    const request={
+        source:body.language==='Java'?javaSourceForRunner(body.code):body.code,
+        allowStoreCodeDebug:false,
+        options:{
+            userArguments:flags,
+            compilerOptions:{executorRequest:true},
+            filters:{execute:true},
+            executeParameters:{args:[],stdin:body.input}
+        }
+    };
+    const response=await fetch('https://godbolt.org/api/compiler/'+id+'/compile',{
+        method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','User-Agent':'JIET-Code-Lab'},
+        body:JSON.stringify(request),signal:AbortSignal.timeout(25000)
+    });
+    if(response.status===429 || response.status===503) return json({error:'The compiler is busy. Try again shortly.'},503);
+    if(!response.ok) throw Error('Compiler request failed');
+    const result=await response.json();
+    if(!Number.isInteger(result.code)||typeof result.didExecute!=='boolean') throw Error('Unexpected compiler response');
+    const build=result.buildResult;
+    if(result.timedOut || build?.timedOut) return json({status:'Time limit exceeded',stdout:compilerText(result.stdout),stderr:compilerText(result.stderr)});
+    if(!result.didExecute) return json({status:'Compilation error',compile_output:compilerText(build?.stderr || result.stderr)||compilerText(result.stdout)});
+    return json({
+        status:result.code===0?'Finished':'Runtime error (exit '+result.code+')',
+        stdout:compilerText(result.stdout),
+        stderr:compilerText(result.stderr)
+    });
+}
+async function reserveRun(db,key,limit) {
+    const bucket=Math.floor(Date.now()/60000);
+    const count=await db.prepare('INSERT INTO lab_runs (ip,bucket,count) VALUES (?,?,1) ON CONFLICT(ip) DO UPDATE SET count=CASE WHEN bucket=excluded.bucket THEN count+1 ELSE 1 END,bucket=excluded.bucket WHERE bucket<>excluded.bucket OR count<? RETURNING count')
+        .bind(key,bucket,limit).first('count');
+    return Number.isInteger(count);
+}
+
 async function judge(env,path,body) {
     const settings = {headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(4500)};
     if (env.JIET_JUDGE0_TOKEN) settings.headers['X-Auth-Token'] = env.JIET_JUDGE0_TOKEN;
@@ -21,8 +83,9 @@ async function judge(env,path,body) {
     if (!r.ok) throw Error('Compiler error');
     return r.json();
 }
-async function runCode(request,env) {
-    if (!env.JIET_JUDGE0_URL || !env.DB) return json({error:'The compiler is awaiting configuration.'},503);
+async function runCode(request,env,uid) {
+    const provider=runnerProvider(env);
+    if (!provider) return json({error:'The compiler is awaiting configuration.'},503);
     const origin = request.headers.get('Origin');
     if (origin !== new URL(request.url).origin && origin !== pagesOrigin) return json({error:'Use the lab page to run code.'},403);
     if (!request.headers.get('Content-Type')?.startsWith('application/json')) return json({error:'Expected JSON input.'},415);
@@ -39,16 +102,15 @@ async function runCode(request,env) {
     }
     let body;
     try {body=JSON.parse(raw+decoder.decode());} catch {return json({error:'Check the program input.'},400);}
-    if (!body || !Object.hasOwn(ids,body.language) || typeof body.code!=='string' || body.code.length>30000 ||
+    if (!body || !Object.hasOwn(ids,body.language) || typeof body.code!=='string' || !body.code.trim() || body.code.length>30000 ||
         typeof body.input!=='string' || body.input.length>8000)
         return json({error:'Check the language, source code and input size.'},400);
-    const key = request.headers.get('CF-Connecting-IP');
-    if (key) {
-        const bucket = Math.floor(Date.now()/60000);
-        const limit = await env.DB.prepare('INSERT INTO lab_runs (ip, bucket, count) VALUES (?, ?, 1) ON CONFLICT(ip) DO UPDATE SET count = CASE WHEN bucket = excluded.bucket THEN count + 1 ELSE 1 END, bucket = excluded.bucket RETURNING count').bind(key,bucket).first('count');
-        if (limit > 8) return json({error:'Run limit reached. Try again in a minute.'},429);
-    }
+    if (!await reserveRun(env.DB,'learner:'+uid,6))
+        return json({error:'Your run limit was reached. Try again in a minute.'},429);
+    if (provider==='Compiler Explorer' && !await reserveRun(env.DB,'public:total',30))
+        return json({error:'The lab’s shared compiler is busy. Try again in a minute.'},429);
     try {
+        if (provider==='Compiler Explorer') return await runPublic(body);
         const job = await judge(env,'/submissions?base64_encoded=false&wait=false',{
             language_id:ids[body.language],source_code:body.code,stdin:body.input,
             cpu_time_limit:2,wall_time_limit:5,memory_limit:128000,max_file_size:512,enable_network:false
@@ -98,7 +160,8 @@ const portal = {
         if (request.method==='GET' && path==='/api/status') {
             let visitors = null;
             try {visitors=await registerVisitor(request,env.DB);} catch {}
-            return json({now:now.getTime(),visitors,runner:Boolean(env.DB && env.JIET_JUDGE0_URL)});
+            const provider=runnerProvider(env);
+            return json({now:now.getTime(),visitors,runner:Boolean(provider),runnerProvider:provider});
         }
         if (['/api/profile','/api/lesson','/api/run','/api/progress','/api/quiz'].includes(path) || path.startsWith('/api/admin/'))
             return accountPortal(request,env,url,now.getTime());

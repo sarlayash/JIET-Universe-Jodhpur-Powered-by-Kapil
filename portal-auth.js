@@ -177,7 +177,7 @@ async function accountPortal(request,env,url,now) {
         return json({topic:topics[index],lesson:lessons[index],
             code:Object.fromEntries(Object.entries(solutions).map(([language,programs])=>[language,programs[index]]))});
     }
-    if (request.method==='POST' && path==='/api/run') return runCode(request,env);
+    if (request.method==='POST' && path==='/api/run') return runCode(request,env,user.uid);
     return json({error:'Page not found.'},404);
 }
 const isSession=index=>Number.isInteger(index)&&index>=0&&index<titles.length;
