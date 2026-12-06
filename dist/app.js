@@ -142,12 +142,23 @@ const visitorId=read('jiet.visitor') || crypto.randomUUID();
 write('jiet.visitor',visitorId);
 const completed=index=>Boolean(profile?.progress.some(item=>item.session===index));
 const progress=()=>profile?.progress.map(item=>[istDate(new Date(item.completed_at)).date,item.session]) || [];
+const todayKey=()=>istDate(now()).date;
+const noteKey=index=>'jiet.notes.'+(googleUser?.uid||offlineUid)+'.'+index;
+const dailyChecklist=()=>{
+    const today=todayKey();
+    const sessions=progress().filter(([date])=>date===today).length;
+    const feedback=Boolean(googleUser&&read('jiet.feedback.'+googleUser.uid+'.'+today)==='yes');
+    const wheel=Boolean(googleUser&&read('jiet.quiz.'+googleUser.uid+'.daily.'+today));
+    const notes=titles.reduce((count,_,i)=>count+(read(noteKey(i))?.trim()?1:0),0);
+    return {sessions,feedback,wheel,notes,ready:sessions>=2&&feedback&&wheel&&notes>=2};
+};
 const awards=[
     {title:'First Step',detail:'Complete 1 different lesson',threshold:1,icon:'01',type:'Achievement badge'},
     {title:'Problem Solver',detail:'Complete 6 different lessons',threshold:6,icon:'06',type:'Achievement badge'},
     {title:'JIET Code Lab Completion',detail:'Complete all 12 different lessons',threshold:12,icon:'12',type:'Completion certificate'},
     {title:'Wheel Starter',detail:'Score 4 or higher on one daily wheel',threshold:1,icon:'★',type:'Achievement badge',wheel:true},
-    {title:'Wheel Champion',detail:'Score 4 or higher on five daily wheels',threshold:5,icon:'✦',type:'Achievement badge',wheel:true}
+    {title:'Wheel Champion',detail:'Score 4 or higher on five daily wheels',threshold:5,icon:'✦',type:'Achievement badge',wheel:true},
+    {title:'Daily Mastery',detail:'Complete two problems, notes, the wheel and feedback today',threshold:1,icon:'◆',type:'Daily certificate',daily:true}
 ];
 function downloadAward(award,earned) {
     const certificate=award.type==='Completion certificate';
@@ -193,16 +204,25 @@ function drawRewards() {
     for (const [date,index] of records) if (!milestones.has(index)) milestones.set(index,date);
     const distinct=milestones.size, bonus=profile.awards?.bonus||0, xp=records.length*100+bonus;
     const wheelDates=profile.awards?.dailyMedals||[];
+    const daily=dailyChecklist();
     main.innerHTML='<section class="wrap section">'+intro+'<h2>'+escape(profile.student?.awardName||name)+'’s rewards</h2><div class="reward-summary card"><div><strong>'+new Intl.NumberFormat('en-IN').format(xp)+' XP</strong><span>Includes '+bonus+' XP from assessments</span></div><div><strong>'+distinct+' / '+titles.length+'</strong><span>Different lessons completed</span></div></div>'+
-        '<p class="where reward-copy">Complete a session to earn XP. Your rewards follow your Google account. Download earned awards as PNGs to share on LinkedIn.</p><div class="grid">'+
+        '<p class="where reward-copy">Complete every daily requirement to unlock today’s certificate. Download earned awards as PNGs to share on LinkedIn.</p>'+dailyChecklistCard(daily)+'<div class="grid">'+
         awards.map((award,i)=>{
-            const unlocked=(award.wheel?wheelDates.length:distinct)>=award.threshold;
+            const unlocked=award.daily?daily.ready:(award.wheel?wheelDates.length:distinct)>=award.threshold;
             return '<article class="card reward-card"><span class="pill">'+(unlocked?'Earned':'Locked')+'</span><p class="eyebrow">'+award.type+'</p><h3>'+award.title+'</h3><p>'+award.detail+'.</p><button type="button" data-award="'+i+'"'+(unlocked?'':' disabled')+'>Download PNG</button></article>';
         }).join('')+'</div></section>';
     main.querySelectorAll('[data-award]:enabled').forEach(button=>button.onclick=()=>{
         const award=awards[Number(button.dataset.award)];
         downloadAward(award,award.wheel?wheelDates[award.threshold-1]:[...milestones.values()][award.threshold-1]+'T06:30:00Z');
     });
+}
+function dailyChecklistCard(daily) {
+    const row=(ok,label,detail)=>'<li class="'+(ok?'done':'pending')+'"><strong>'+(ok?'✓':'○')+' '+label+'</strong><span>'+detail+'</span></li>';
+    return '<section class="card daily-checklist"><h3>Today’s completion checklist</h3><p>Two problems, notes, spinning wheel and feedback are required for the daily badge and certificate.</p><ul>'+
+        row(daily.sessions>=2,'Two problems','Completed '+daily.sessions+' today')+
+        row(daily.notes>=2,'Learning notes','Written for '+daily.notes+' sessions')+
+        row(daily.wheel,'Spinning wheel','Five shuffled MCQs completed')+
+        row(daily.feedback,'Daily feedback','Content and delivery ratings submitted')+'</ul></section>';
 }
 
 function showDailyComments() {
@@ -320,7 +340,7 @@ function drawLesson(slot, payload) {
     main.innerHTML = '<section class="wrap lesson-head">'+intro+'<p class="eyebrow">'+slot.topic+' · Session '+(slot.index+1)+' of '+titles.length+'</p><h1>'+escape(title)+'</h1><p class="lede">'+escape(goal)+
         '</p><p class="problem-meta"><span class="pill">'+escape(name)+'</span><span class="pill">'+fullDate.format(now())+'</span><span class="pill">'+(offlineMode?'Offline study':'Open anytime')+'</span></p>'+
         '<div class="toolbar"><a class="button secondary" href="#quiz/pre/'+(slot.index+1)+'">Pre-assessment</a><a class="button secondary" href="#quiz/post/'+(slot.index+1)+'">Post-assessment</a>'+(offlineMode?'':'<button class="secondary" type="button" id="save-offline">'+(hasOfflineLesson(slot.index)?'Saved offline':'Save this lesson offline')+'</button>')+'<span id="offline-status" role="status"></span></div></section>'+
-        '<div class="wrap lesson-grid"><div class="stack">'+card('What are we solving?',paragraph(goal)+paragraph(contract)+'<p class="tight"><strong>Sample input</strong></p><pre>'+escape(input)+'</pre><p class="tight"><strong>Expected output</strong></p><pre>'+escape(expected)+'</pre>')+
+        '<div class="wrap lesson-grid"><div class="stack">'+card('Learner notes · what, why and how',paragraph(goal)+paragraph(contract)+'<p><strong>What to remember</strong></p>'+paragraph(how)+'<p><strong>Why this matters</strong></p>'+paragraph(analogy)+'<p><strong>Placement note</strong></p>'+paragraph(interview)+'<label for="learner-notes">Your notes</label><textarea class="input" id="learner-notes" maxlength="2000" placeholder="Write the rule, one example, and one mistake to avoid.">'+escape(read(noteKey(slot.index))||'')+'</textarea><p class="where">Notes are required for the daily checklist.</p><p class="tight"><strong>Sample input</strong></p><pre>'+escape(input)+'</pre><p class="tight"><strong>Expected output</strong></p><pre>'+escape(expected)+'</pre>')+
         card('Why it matters',paragraph(analogy))+card('How to solve it',paragraph(how)+'<p><strong>How to spot the pattern</strong></p>'+paragraph(patterns[slot.index])+'<ol class="simple">'+moves.map(step=>'<li>'+escape(step)+'</li>').join('')+'</ol>')+
         card('Placement readiness',paragraph(interview)+'<p><strong>Practise saying it aloud.</strong> State the choice rule, show why it works, and give the time and space costs.</p>')+interviewCards(slot.index)+
         card('Hidden-style practice cases',practiceCaseList(cases))+
@@ -352,6 +372,8 @@ function drawLesson(slot, payload) {
     const stdin = document.querySelector('#stdin');
     const output = document.querySelector('#output');
     const run = document.querySelector('#run');
+    const notes=document.querySelector('#learner-notes');
+    notes?.addEventListener('input',()=>write(noteKey(slot.index),notes.value));
     for (const button of main.querySelectorAll('[data-case-input]')) {
         button.onclick=()=>{
             const [label,testInput]=cases[Number(button.dataset.caseInput)];
