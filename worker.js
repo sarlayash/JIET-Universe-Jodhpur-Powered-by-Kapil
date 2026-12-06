@@ -1,6 +1,6 @@
 
 const headers = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-    'Content-Security-Policy':"default-src 'self'; script-src 'self' https://www.gstatic.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src https://picture-connect-with-kapil.firebaseapp.com; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    'Content-Security-Policy':"default-src 'self'; script-src 'self' https://www.gstatic.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src https://picture-connect-with-kapil.firebaseapp.com; style-src 'self' 'unsafe-inline'; img-src 'self' https://*.googleusercontent.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
     'Referrer-Policy':'no-referrer'};
 const ids = {C:50,'C++':54,Java:62,Python:71};
 const pagesOrigin = 'https://sarlayash.github.io';
@@ -100,7 +100,7 @@ const portal = {
             try {visitors=await registerVisitor(request,env.DB);} catch {}
             return json({now:now.getTime(),visitors,runner:Boolean(env.DB && env.JIET_JUDGE0_URL)});
         }
-        if (['/api/profile','/api/lesson','/api/run','/api/progress'].includes(path) || path.startsWith('/api/admin/'))
+        if (['/api/profile','/api/lesson','/api/run','/api/progress','/api/quiz'].includes(path) || path.startsWith('/api/admin/'))
             return accountPortal(request,env,url,now.getTime());
         if (request.method==='GET' && Object.hasOwn(assets,path)) {
             const asset=assets[path];

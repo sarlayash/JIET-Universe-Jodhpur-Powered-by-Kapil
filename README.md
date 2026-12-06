@@ -10,6 +10,12 @@ Learners sign in with Google and can open any of the 12 sessions at any time. Ea
 
 Learners can rate content and delivery from 1 to 5 once per IST day. The landing page shows up to five comments shared anonymously for the current IST date.
 
+## Assessments and mobile study
+
+Each session has a three-question pre-assessment and post-assessment. The daily wheel offers five questions with date-specific scenarios and shuffled choices. Correct daily answers earn 20 XP each, and correct post-assessment answers earn 10 XP each. Pre-assessments establish a baseline. The Wheel Starter and Wheel Champion badges recognize scores of at least 4/5 on one and five days respectively.
+
+The learner profile stores your certificate and badge name, LinkedIn handle and HackerRank handle. The picture comes from Google. Saved lessons can be studied offline in the installable app. While online, sign in, open a lesson and choose **Save this lesson offline**. Scored assessments, profile edits, completion credit and code execution require connectivity.
+
 ## Administration
 
 Open the Admin link after signing in with an authorized Google account. The dashboard shows portal registrations, recent learner activity, session completion, XP, aggregate feedback and recent account locks. It refreshes approximately every 10 seconds while visible. Admins can search and page through learners, download CSV reports, and lock or unlock learner access. Learner completions are self-attested.

@@ -12,7 +12,7 @@ let serverOffset = 0, runner = false;
 let name = '';
 let activeKey = '', renderVersion = 0;
 const now = () => new Date(Date.now()+serverOffset);
-const route = () => /^#lesson(?:\/\d+)?$/.test(location.hash) || ['#path','#rewards','#admin'].includes(location.hash) ? location.hash : '#home';
+const route = () => /^#lesson(?:\/\d+)?$/.test(location.hash) || /^#quiz\/(?:pre|post)\/\d+$/.test(location.hash) || ['#path','#rewards','#admin','#profile','#wheel'].includes(location.hash) ? location.hash : '#home';
 
 
 const googlePortal = 'https://sarlayash.github.io/JIET-Universe-Jodhpur-Powered-by-Kapil/';
@@ -30,6 +30,7 @@ let googleClientPromise;
 let changingGoogleSession = false;
 
 let profile = null, profileError = '', authenticating = false;
+let offlineMode=false, offlineUid='';
 const apiOrigin = location.hostname==='sarlayash.github.io' ? 'https://jiet-code-lab-by-kapil.stableflea2048.chatgpt.site' : '';
 const apiUrl = path => apiOrigin+path;
 async function apiRequest(path,options={},user=googleUser) {
@@ -40,6 +41,7 @@ async function apiData(path,options,user) {
     const response=await apiRequest(path,options,user);
     const data=await response.json();
     if (data.locked && profile && (!user || user===googleUser)) {
+        write('jiet.offline.active','');
         profile=null;name='';profileError=data.error;
         render();
     }
@@ -48,8 +50,11 @@ async function apiData(path,options,user) {
 }
 const postJson = body => ({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 async function syncGoogleUser(user) {
+    if (offlineMode && !navigator.onLine) return;
+    offlineMode=false;
     if (!user) {
         googleUser=null;profile=null;name='';profileError='';authenticating=false;
+        if(navigator.onLine) write('jiet.offline.active','');
         if (!changingGoogleSession) render();
         return;
     }
@@ -70,7 +75,7 @@ async function syncGoogleUser(user) {
             } catch {}
         }
         if (googleUser!==user) return;
-        profile=current;name=current.name;
+        profile=current;name=current.name;syncOfflineProfile();
     } catch(error) {
         if (googleUser===user) profileError=error.message;
     } finally {
@@ -87,6 +92,7 @@ function googleClient() {
             import(firebaseSdk+'firebase-auth.js')
         ]).then(([appSdk,authSdk])=>{
             const auth = authSdk.getAuth(appSdk.initializeApp(firebaseConfig,'jiet-code-lab'));
+            if (read('jiet.pendingSignOut')==='yes') authSdk.signOut(auth).then(()=>write('jiet.pendingSignOut','')).catch(()=>{});
             authSdk.onAuthStateChanged(auth,syncGoogleUser);
             return {auth,authSdk};
         }).catch(error=>{googleClientPromise=undefined;throw error;});
@@ -104,6 +110,7 @@ function googleError(error) {
 }
 async function useGoogle(button) {
     const status = document.querySelector('#google-status');
+    if (offlineMode) {disableOffline();render();return;}
     const signingOut = Boolean(googleUser);
     button.disabled=true;
     status.textContent=signingOut?'Signing out…':'Opening Google sign-in…';
@@ -128,7 +135,7 @@ async function useGoogle(button) {
     } finally {changingGoogleSession=false;}
 }
 const googleButton = () => googleHere ?
-    '<button class="secondary" type="button" id="google-action">'+(googleUser?'Sign out of Google':'Continue with Google')+'</button>' :
+    '<button class="secondary" type="button" id="google-action">'+(googleUser||offlineMode?'Sign out of Google':'Continue with Google')+'</button>' :
     '<a class="button secondary" href="'+googlePortal+'">Continue with Google on GitHub Pages</a>';
 
 const visitorId=read('jiet.visitor') || crypto.randomUUID();
@@ -138,10 +145,12 @@ const progress=()=>profile?.progress.map(item=>[istDate(new Date(item.completed_
 const awards=[
     {title:'First Step',detail:'Complete 1 different lesson',threshold:1,icon:'01',type:'Achievement badge'},
     {title:'Problem Solver',detail:'Complete 6 different lessons',threshold:6,icon:'06',type:'Achievement badge'},
-    {title:'JIET Code Lab Completion',detail:'Complete all 12 different lessons',threshold:12,icon:'12',type:'Completion certificate'}
+    {title:'JIET Code Lab Completion',detail:'Complete all 12 different lessons',threshold:12,icon:'12',type:'Completion certificate'},
+    {title:'Wheel Starter',detail:'Score 4 or higher on one daily wheel',threshold:1,icon:'★',type:'Achievement badge',wheel:true},
+    {title:'Wheel Champion',detail:'Score 4 or higher on five daily wheels',threshold:5,icon:'✦',type:'Achievement badge',wheel:true}
 ];
 function downloadAward(award,earned) {
-    const certificate=award.threshold===12;
+    const certificate=award.type==='Completion certificate';
     const canvas=document.createElement('canvas');
     canvas.width=certificate?1600:1200;
     canvas.height=certificate?1000:1200;
@@ -162,10 +171,10 @@ function downloadAward(award,earned) {
         line(award.icon,440,108,'#102a24','Georgia','700');
     }
     line(award.type.toUpperCase(),certificate?330:623,31,'#d6ed83');
-    line(name,certificate?473:845,certificate?94:68,'#ffffff','Georgia','700');
+    line(profile.student?.awardName || name,certificate?473:845,certificate?94:68,'#ffffff','Georgia','700');
     line(award.title,certificate?574:747,certificate?62:82,'#ffffff','Georgia','700');
     line(award.detail.replace(/^Complete /,'Completed '),certificate?652:930,36,'#d9e9de');
-    line('Earned '+fullDate.format(new Date(earned+'T06:30:00Z')),certificate?808:1040,30,'#d6ed83');
+    line('Earned '+fullDate.format(new Date(earned)),certificate?808:1040,30,'#d6ed83');
     line('JIET CODE LAB · LEARNER PROGRESS',certificate?886:1095,24,'#d9e9de');
     canvas.toBlob(blob=>{
         if (!blob) return;
@@ -182,16 +191,17 @@ function drawRewards() {
     const records=progress();
     const milestones=new Map();
     for (const [date,index] of records) if (!milestones.has(index)) milestones.set(index,date);
-    const distinct=milestones.size, xp=records.length*100;
-    main.innerHTML='<section class="wrap section">'+intro+'<h2>'+escape(name)+'’s rewards</h2><div class="reward-summary card"><div><strong>'+new Intl.NumberFormat('en-IN').format(xp)+' XP</strong><span>100 XP per completed session</span></div><div><strong>'+distinct+' / '+titles.length+'</strong><span>Different lessons completed</span></div></div>'+
+    const distinct=milestones.size, bonus=profile.awards?.bonus||0, xp=records.length*100+bonus;
+    const wheelDates=profile.awards?.dailyMedals||[];
+    main.innerHTML='<section class="wrap section">'+intro+'<h2>'+escape(profile.student?.awardName||name)+'’s rewards</h2><div class="reward-summary card"><div><strong>'+new Intl.NumberFormat('en-IN').format(xp)+' XP</strong><span>Includes '+bonus+' XP from assessments</span></div><div><strong>'+distinct+' / '+titles.length+'</strong><span>Different lessons completed</span></div></div>'+
         '<p class="where reward-copy">Complete a session to earn XP. Your rewards follow your Google account. Download earned awards as PNGs to share on LinkedIn.</p><div class="grid">'+
         awards.map((award,i)=>{
-            const unlocked=distinct>=award.threshold;
+            const unlocked=(award.wheel?wheelDates.length:distinct)>=award.threshold;
             return '<article class="card reward-card"><span class="pill">'+(unlocked?'Earned':'Locked')+'</span><p class="eyebrow">'+award.type+'</p><h3>'+award.title+'</h3><p>'+award.detail+'.</p><button type="button" data-award="'+i+'"'+(unlocked?'':' disabled')+'>Download PNG</button></article>';
         }).join('')+'</div></section>';
     main.querySelectorAll('[data-award]:enabled').forEach(button=>button.onclick=()=>{
         const award=awards[Number(button.dataset.award)];
-        downloadAward(award,[...milestones.values()][award.threshold-1]);
+        downloadAward(award,award.wheel?wheelDates[award.threshold-1]:[...milestones.values()][award.threshold-1]+'T06:30:00Z');
     });
 }
 
@@ -264,8 +274,8 @@ function bindGoogle() {
 function drawHome() {
     main.innerHTML = '<section class="hero"><div class="wrap hero-grid"><div>'+intro+
         '<h1>Practise DSA.<br><em>At your pace.</em></h1><p class="lede">Work through all twelve sessions in any order. Start with a familiar situation, watch the approach in action, then try it in code.</p>'+
-        (profile ? '<p>Welcome, '+escape(name)+'.</p><a class="button" href="#path">Browse all sessions</a>' : '')+
-        '<div class="google-entry">'+googleButton()+'<p id="google-status" class="status" role="status">'+escape(profileError || (authenticating?'Checking your Google account…':''))+'</p></div></div>'+
+        (profile ? '<p>'+greet()+', '+escape(name)+'.</p><div class="toolbar"><a class="button" href="#path">Browse all sessions</a> <a class="button secondary" href="#wheel">Daily MCQ wheel</a></div>' : '')+
+        '<div class="google-entry">'+googleButton()+'<p id="google-status" class="status" role="status">'+escape(profileError || (authenticating?'Checking your Google account…':''))+'</p></div><button class="secondary install-app" hidden data-install>Install app</button></div>'+
         '<figure><img src="assets/hero.jpg" alt="Engineering students working together at a laptop"><figcaption>Data structures &amp; advanced coding</figcaption></figure></div></section>'+
         '<section class="wrap section"><div class="today"><div><p class="eyebrow">Twelve sessions</p><h2>Start anywhere</h2><p class="where">Google sign-in opens every session, any time.</p></div><a class="button secondary" href="#path">View syllabus</a></div>'+
         '<div class="grid"><article class="card"><h3>Understand the problem</h3><p>Use campus examples to see what you’re solving and why it matters.</p></article><article class="card"><h3>Follow the decisions</h3><p>Step through an example and compare three ways to solve it.</p></article><article class="card"><h3>Practise for placements</h3><p>Write code in Java, C, C++ or Python and rehearse your interview explanation.</p></article></div></section>'+
@@ -273,11 +283,13 @@ function drawHome() {
         '<section class="wrap section comments-section"><h2>Today’s learner comments</h2><p class="where">Up to five comments shared anonymously by learners.</p><div id="daily-comments" aria-live="polite">Loading comments…</div></section>';
     bindGoogle();
     showDailyComments();
+    bindInstall();
 }
 function drawPath() {
-    main.innerHTML = '<section class="wrap section">'+intro+'<h2>Coding syllabus</h2><p class="lede">All twelve sessions are available at any time. Start with any problem and return whenever you like.</p><div class="grid">'+
+    main.innerHTML = '<section class="wrap section">'+intro+'<h2>Coding syllabus</h2><p class="lede">All twelve sessions are available at any time. Start with any problem and return whenever you like.</p>'+
+        '<details class="offline-guide"><summary>Study offline on your phone</summary><p>While online, sign in and choose <strong>Save this lesson offline</strong> in each session you want to keep. Use your browser’s install or Add to Home Screen option to launch JIET Code Lab later.</p></details><div class="grid">'+
         titles.map((title,i)=>'<article class="card"><p class="eyebrow">Session '+(i+1)+' · '+topics[i]+'</p><h3>'+escape(title)+'</h3><a class="button secondary" href="#lesson/'+(i+1)+'" aria-label="Open session '+(i+1)+'">'+(completed(i)?'Revisit session':'Open session')+'</a>'+
-        (completed(i)?' <span class="pill">Complete</span>':'')+'</article>').join('')+'</div></section>';
+        (completed(i)?' <span class="pill">Complete</span>':'')+(hasOfflineLesson(i)?' <span class="pill">Saved offline</span>':'')+'</article>').join('')+'</div></section>';
 }
 const card = (title,body) => '<section class="card"><h3>'+title+'</h3>'+body+'</section>';
 const paragraph = value => '<p>'+escape(value)+'</p>';
@@ -304,25 +316,26 @@ function drawLesson(slot, payload) {
     const frames = trace.split('|');
     const groups = ['Ordinary','Best for general input','Smartest when conditions fit'];
     main.innerHTML = '<section class="wrap lesson-head">'+intro+'<p class="eyebrow">'+slot.topic+' · Session '+(slot.index+1)+' of '+titles.length+'</p><h1>'+escape(title)+'</h1><p class="lede">'+escape(goal)+
-        '</p><p class="problem-meta"><span class="pill">'+escape(name)+'</span><span class="pill">'+fullDate.format(now())+'</span><span class="pill">'+'Open anytime'+'</span></p></section>'+
+        '</p><p class="problem-meta"><span class="pill">'+escape(name)+'</span><span class="pill">'+fullDate.format(now())+'</span><span class="pill">'+(offlineMode?'Offline study':'Open anytime')+'</span></p>'+
+        '<div class="toolbar"><a class="button secondary" href="#quiz/pre/'+(slot.index+1)+'">Pre-assessment</a><a class="button secondary" href="#quiz/post/'+(slot.index+1)+'">Post-assessment</a>'+(offlineMode?'':'<button class="secondary" type="button" id="save-offline">'+(hasOfflineLesson(slot.index)?'Saved offline':'Save this lesson offline')+'</button>')+'<span id="offline-status" role="status"></span></div></section>'+
         '<div class="wrap lesson-grid"><div class="stack">'+card('What are we solving?',paragraph(goal)+paragraph(contract)+'<p class="tight"><strong>Sample input</strong></p><pre>'+escape(input)+'</pre><p class="tight"><strong>Expected output</strong></p><pre>'+escape(expected)+'</pre>')+
         card('Why it matters',paragraph(analogy))+card('How to solve it',paragraph(how)+'<p><strong>How to spot the pattern</strong></p>'+paragraph(patterns[slot.index])+'<ol class="simple">'+moves.map(step=>'<li>'+escape(step)+'</li>').join('')+'</ol>')+
-        card('Placement readiness',paragraph(interview)+'<p><strong>Practise saying it aloud.</strong> State the choice rule, show why it works, and give the time and space costs.</p>')+
+        card('Placement readiness',paragraph(interview)+'<p><strong>Practise saying it aloud.</strong> State the choice rule, show why it works, and give the time and space costs.</p>')+interviewCards(slot.index)+
         card('Best practices and tips',paragraph(tips)+'<p>Try a tiny input by hand before coding. Use descriptive names and test the boundaries in the input contract.</p>')+'</div>'+
         '<div class="stack">'+card('Walk through the sample','<div class="stepper" aria-label="Walkthrough steps">'+frames.map((_,i)=>'<button type="button" class="secondary" data-step="'+i+'">'+(i+1)+'</button>').join('')+'</div><div class="trace" aria-live="polite"></div>')+
         card('Flowchart','<ol class="flow">'+['Start',...moves,'End'].map(step=>'<li>'+escape(step)+'</li>').join('')+'</ol>')+
         card('Pseudocode','<pre>'+escape(pseudocode)+'</pre>')+
         card('Coding workspace','<div class="toolbar"><label for="lang">Language</label><select id="lang">'+languages.map(lang=>'<option>'+escape(lang)+'</option>').join('')+
         '</select><button id="load-code" class="secondary">Load solution</button><button id="download" class="secondary">Download code</button></div><label class="sr-only" for="editor">Source code</label><textarea id="editor" class="editor" spellcheck="false" autocapitalize="off"></textarea><label for="stdin">Program input</label><textarea id="stdin" class="input" spellcheck="false">'+escape(input)+
-        '</textarea><div class="toolbar"><button id="run"'+(runner?'':' disabled')+'>Run code</button><button id="sample" class="secondary">Show sample result</button></div>'+
-        (runner?'<p class="status where">Code and input are sent to the lab’s compiler when you run them.</p>':'<p class="status where">Live execution requires a configured compiler. You can edit, download and inspect the worked sample here.</p>')+
+        '</textarea><div class="toolbar"><button id="run"'+(runner&&!offlineMode?'':' disabled')+'>Run code</button><button id="sample" class="secondary">Show sample result</button></div>'+
+        (runner&&!offlineMode?'<p class="status where">Code and input are sent to the lab’s compiler when you run them.</p>':'<p class="status where">Live execution requires a configured compiler. You can edit, download and inspect the worked sample here.</p>')+
         '<pre id="output" role="status">Output appears here.</pre>')+'</div>'+
         '<div class="full">'+card('Compare approaches','<div class="table-scroll"><table><thead><tr><th scope="col">Approach</th><th scope="col">Method and complexity</th></tr></thead><tbody>'+
         [ordinary,best,smart].map((item,i)=>'<tr><th scope="row">'+groups[i]+'</th><td>'+escape(item)+'</td></tr>').join('')+'</tbody></table></div>')+'</div>'+
-        '<div class="full toolbar"><button id="done"'+(completed(slot.index)?' disabled':'')+'>'+(completed(slot.index)?'Session complete':'Mark session complete · +100 XP')+'</button>'+
+        '<div class="full toolbar"><button id="done"'+(completed(slot.index)||offlineMode?' disabled':'')+'>'+(completed(slot.index)?'Session complete':offlineMode?'Go online to earn XP':'Mark session complete · +100 XP')+'</button>'+
         (slot.index+1<titles.length?'<a class="button secondary" href="#lesson/'+(slot.index+2)+'">Next session</a>':'')+
         '<a class="button secondary" href="#path">All sessions</a><a class="button secondary" href="#rewards">View rewards</a><span id="done-status" role="status"></span></div>'+
-        '<div class="full">'+card('Daily feedback',read('jiet.feedback.'+googleUser.uid+'.'+slot.date)==='yes'?'<p>Today’s feedback was recorded.</p>':feedbackForm())+'</div></div>';
+        '<div class="full">'+card('Daily feedback',offlineMode?'<p>Go online to send feedback.</p>':read('jiet.feedback.'+googleUser.uid+'.'+slot.date)==='yes'?'<p>Today’s feedback was recorded.</p>':feedbackForm())+'</div></div>';
     const frame = index=>{
         document.querySelector('.trace').innerHTML = '<div class="tokens">'+visuals[index].split(';').map(label=>
             '<span class="'+(label.startsWith('✓')?'selected':label.startsWith('×')?'rejected':'')+'">'+escape(label)+'</span>').join('')+
@@ -335,7 +348,7 @@ function drawLesson(slot, payload) {
     const editor = document.querySelector('#editor');
     const output = document.querySelector('#output');
     const run = document.querySelector('#run');
-    const draft = ()=>'jiet.draft.'+(googleUser?'google.'+googleUser.uid+'.':'')+slot.index+'.'+select.value;
+    const draft = ()=>'jiet.draft.'+('google.'+(googleUser?.uid||offlineUid)+'.')+slot.index+'.'+select.value;
     function restoreDraft() {
         editor.value = read(draft()) ?? ({Python:'# Write your solution here.\n',Java:'public class Main {\n    public static void main(String[] args) {\n    }\n}\n',C:'#include <stdio.h>\nint main(void) {\n    return 0;\n}\n','C++':'#include <iostream>\nint main() {\n    return 0;\n}\n'}[select.value]);
     }
@@ -384,12 +397,13 @@ function drawLesson(slot, payload) {
             const user=googleUser;
             const saved=await apiData('/api/progress',postJson({session:slot.index}),user);
             if (googleUser!==user || !profile) return;
-            profile.progress=saved.progress;
+            profile.progress=saved.progress;syncOfflineProfile();
             button.textContent='Session complete';
             status.textContent=saved.added?'You earned 100 XP. Progress saved to your account.':'This session is already complete.';
         } catch(error) {status.textContent=error.message;button.disabled=false;}
     };
     bindFeedback(slot);
+    document.querySelector('#save-offline')?.addEventListener('click',event=>saveOfflineLesson(slot.index,payload,event.currentTarget));
 }
 
 
@@ -443,7 +457,7 @@ function drawAdmin() {
             find('admin-stats').innerHTML=breakouts(report).map(([label,count])=>'<div><strong>'+reportNumber.format(count)+'</strong><span>'+label+'</span></div>').join('');
             find('admin-rows').innerHTML=report.learners.length?report.learners.map((row,i)=>
                 '<tr><td><strong>'+escape(row.name)+'</strong><br>'+escape(row.email)+'</td><td>'+reportDate.format(row.joined_at)+'</td><td>'+reportDate.format(row.last_seen)+'</td>'+
-                '<td>'+row.completed+' / '+titles.length+' · '+row.completed*100+' XP'+(row.completed?'<details><summary>Completed sessions</summary><ul>'+
+                '<td>'+row.completed+' / '+titles.length+' · '+(row.completed*100+row.quiz_xp)+' XP'+(row.completed?'<details><summary>Completed sessions</summary><ul>'+
                 validSessions(row.sessions).map(index=>'<li>'+escape(titles[index])+'</li>').join('')+'</ul></details>':'')+'</td>'+
                 '<td><span class="pill">'+(row.locked?'Locked':'Active')+'</span> <button class="secondary" data-account="'+i+'">'+(row.locked?'Unlock':'Lock')+'</button></td></tr>'
             ).join(''):'<tr><td colspan="5">No learner accounts match.</td></tr>';
@@ -477,12 +491,12 @@ function drawAdmin() {
         const button=event.currentTarget,query=filter.value;
         button.disabled=true;
         try {
-            const rows=[['Name','Google email','First sign-in (UTC)','Last activity (UTC)','Status','Sessions completed','XP','Completed sessions']];
+            const rows=[['Name','Google email','First sign-in (UTC)','Last activity (UTC)','Status','Sessions completed','XP','Assessments','Completed sessions']];
             let cursor=0,batch;
             do {
                 batch=await apiData(reportUrl(query,cursor));
                 rows.push(...batch.learners.map(row=>[row.name,row.email,new Date(row.joined_at).toISOString(),new Date(row.last_seen).toISOString(),
-                    row.locked?'Locked':'Active',row.completed,row.completed*100,validSessions(row.sessions).map(index=>titles[index]).join(' | ')]));
+                    row.locked?'Locked':'Active',row.completed,row.completed*100+row.quiz_xp,row.assessments,validSessions(row.sessions).map(index=>titles[index]).join(' | ')]));
                 cursor+=batch.learners.length;
             } while(batch.learners.length && cursor<batch.matching);
             downloadCsv('JIET-learners-'+istDate(now()).date+'.csv',rows);
@@ -496,6 +510,226 @@ function drawAdmin() {
         if (!document.hidden && !panel.contains(document.activeElement)) refresh(true);
     },10000);
     refresh();
+}
+
+
+
+let installPrompt;
+const offlineKey=(uid,index)=>'jiet.offline.lesson.'+uid+'.'+index;
+const offlineSnapshot=uid=>'jiet.offline.profile.'+uid;
+const offlineIdentity=()=>googleUser?.uid || offlineUid;
+function offlineLesson(index) {
+    const uid=offlineIdentity();
+    if(!uid)return null;
+    try {return JSON.parse(read(offlineKey(uid,index))||'null');} catch {return null;}
+}
+const hasOfflineLesson=index=>Boolean(offlineLesson(index));
+function syncOfflineProfile() {
+    if (!profile||!googleUser||offlineMode) return;
+    const uid=googleUser.uid;
+    if (read('jiet.offline.active')!==uid && !read(offlineSnapshot(uid))) return;
+    const snapshot={name:profile.name,photo:profile.photo,admin:false,progress:profile.progress,awards:profile.awards,student:profile.student};
+    write(offlineSnapshot(uid),JSON.stringify(snapshot));
+    write('jiet.offline.active',uid);
+}
+function saveOfflineLesson(index,payload,button) {
+    const status=document.querySelector('#offline-status');
+    if (!('serviceWorker' in navigator)) {status.textContent='Offline installation is unavailable in this browser.';return;}
+    const uid=googleUser.uid;
+    write(offlineKey(uid,index),JSON.stringify(payload));
+    if (!offlineLesson(index)) {status.textContent='Your browser could not save this lesson.';return;}
+    write('jiet.offline.active',uid);syncOfflineProfile();
+    button.textContent='Saved offline';status.textContent='This lesson is saved on this device.';
+}
+function enterOffline() {
+    const uid=read('jiet.offline.active');
+    if (!uid) return;
+    try {
+        const saved=JSON.parse(read(offlineSnapshot(uid))||'null');
+        if (saved?.name && Array.isArray(saved.progress)) {offlineMode=true;offlineUid=uid;profile=saved;name=saved.name;}
+    } catch {}
+}
+function disableOffline() {
+    write('jiet.offline.active','');
+    write('jiet.pendingSignOut','yes');
+    offlineMode=false;offlineUid='';profile=null;googleUser=null;name='';
+    if(googleClientPromise)googleClientPromise.then(({auth,authSdk})=>authSdk.signOut(auth)).catch(()=>{});
+}
+function bindInstall() {
+    const button=document.querySelector('[data-install]');
+    if(!button)return;
+    button.hidden=!installPrompt;
+    button.onclick=async()=>{
+        if(!installPrompt)return;
+        const event=installPrompt;installPrompt=undefined;button.hidden=true;
+        await event.prompt();
+    };
+}
+function initializeOffline() {
+    if(!navigator.onLine)enterOffline();
+    if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+    addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;bindInstall();});
+    addEventListener('appinstalled',()=>{installPrompt=undefined;bindInstall();});
+    addEventListener('offline',()=>{enterOffline();render();});
+    addEventListener('online',async()=>{
+        if (!googleHere) return;
+        offlineMode=false;offlineUid='';
+        try {
+            const {auth,authSdk}=await googleClient();
+            if(read('jiet.pendingSignOut')==='yes') {await authSdk.signOut(auth);write('jiet.pendingSignOut','');}
+            await auth.authStateReady();
+            await syncGoogleUser(auth.currentUser);
+        } catch {render();}
+    });
+}
+
+const greetingClock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'numeric',hourCycle:'h23'});
+function greet() {
+    const hour=Number(greetingClock.format(now()));
+    return hour<12?'Good morning':hour<17?'Good afternoon':'Good evening';
+}
+function drawProfile() {
+    const student=profile.student||{}, disabled=offlineMode?' disabled':'';
+    const input=(key,label,limit)=>'<label for="'+key+'">'+label+'</label><input id="'+key+'" name="'+key+'" maxlength="'+limit+'" value="'+escape(student[key]||'')+'"'+disabled+'>';
+    main.innerHTML='<section class="wrap section simple">'+intro+'<h2>Learner profile</h2><div class="card profile-head">'+
+        (profile.photo?'<img src="'+escape(profile.photo)+'" alt="Google profile picture" referrerpolicy="no-referrer" width="72" height="72">':'')+
+        '<div><h3>'+escape(name)+'</h3><p class="where tight">'+greet()+', '+escape(name)+'.'+(profile.photo?' Picture synced from Google.':'')+'</p></div></div>'+
+        '<form class="card profile-form" id="student-profile">'+input('awardName','Name on certificates and badges',80)+
+        input('linkedin','LinkedIn handle or profile URL',200)+input('hackerrank','HackerRank handle or profile URL',200)+
+        '<p class="where">Leave the award name blank to use your Google display name.</p><button'+disabled+'>Save profile</button><p id="profile-status" role="status">'+
+        (offlineMode?'Go online to edit profile settings.':'')+'</p></form><div class="google-entry">'+googleButton()+'<p id="google-status" class="status" role="status"></p></div></section>';
+    bindGoogle();
+    document.querySelector('#student-profile').onsubmit=async event=>{
+        event.preventDefault();
+        const form=event.currentTarget,button=form.querySelector('button'),status=document.querySelector('#profile-status');
+        button.disabled=true;status.textContent='Saving…';
+        try {
+            const data=await apiData('/api/profile',postJson(Object.fromEntries(new FormData(form))));
+            profile.student=data.student;
+            Object.entries(data.student).forEach(([field,value])=>{form.elements[field].value=value;});
+            syncOfflineProfile();status.textContent='Profile saved.';
+        } catch(error) {status.textContent=error.message;}
+        finally {button.disabled=false;}
+    };
+}
+const quizTitles={daily:'Daily MCQ wheel',pre:'Pre-assessment',post:'Post-assessment'};
+function drawQuiz(kind,index) {
+    const daily=kind==='daily';
+    const detail=daily?'Spin to reveal five questions. Earn 20 XP per correct answer.':
+        kind==='pre'?'Use these three questions to see what to focus on before studying.':'Check what you learned. Earn 10 XP per correct answer.';
+    main.innerHTML='<section class="wrap section simple">'+intro+'<h2>'+quizTitles[kind]+(daily?'':' · Session '+(index+1))+'</h2><p class="lede">'+detail+
+        '</p><p><a href="'+(daily?'#path':'#lesson/'+(index+1))+'">Back to '+(daily?'sessions':'session')+'</a></p>'+
+        '<div id="quiz-panel" class="card" aria-live="polite">'+(offlineMode?'Go online to take scored assessments.':'Loading questions…')+'</div></section>';
+    const panel=document.querySelector('#quiz-panel');
+    if (offlineMode) return;
+    const path='/api/quiz?kind='+kind+(daily?'':'&session='+index);
+    apiData(path).then(data=>{if (panel.isConnected) renderQuiz(panel,kind,path,data);})
+        .catch(error=>{if(panel.isConnected)panel.textContent=error.message;});
+}
+function renderQuiz(panel,kind,path,data) {
+    const daily=kind==='daily', key='jiet.quiz.'+googleUser.uid+'.'+kind+'.'+data.scope;
+    let answers=[];
+    try {answers=JSON.parse(read(key)||'[]');} catch {}
+    if (!Array.isArray(answers)||answers.length>data.questions.length||answers.some(a=>!Number.isInteger(a)||a<0||a>3)) answers=[];
+    if (data.result) {
+        const result=data.result;
+        if (data.awards&&profile) {profile.awards=data.awards;syncOfflineProfile();}
+        panel.innerHTML='<h3>'+result.score+' / '+data.questions.length+' correct</h3><p>'+result.xp+' XP earned</p>'+
+            (daily&&result.score>=4?'<p class="pill">This result counts toward your Daily Wheel badges.</p>':'')+
+            data.questions.map((q,i)=>{
+                const review=result.review[i];
+                return '<section class="quiz-review"><h3>'+escape(q.prompt)+'</h3><p>Your answer <strong>'+escape(q.options[result.answers[i]])+
+                    '</strong> · Correct answer <strong>'+escape(q.options[review.correct])+'</strong></p><p>'+escape(review.why)+'</p></section>';
+            }).join('')+'<a class="button secondary" href="#rewards">View rewards</a>';
+        return;
+    }
+    function choices(q,i) {
+        return '<fieldset class="quiz-item"><legend>'+escape(q.prompt)+'</legend>'+q.options.map((option,j)=>
+            '<label><input type="radio" name="q'+i+'" value="'+j+'" required'+(answers[i]===j?' checked':'')+'> '+escape(option)+'</label>').join('')+'</fieldset>';
+    }
+    async function submit(button,status) {
+        button.disabled=true;status.textContent='Scoring…';
+        try {const result=await apiData(path,postJson({scope:data.scope,answers}));if(panel.isConnected)renderQuiz(panel,kind,path,result);}
+        catch(error) {if(panel.isConnected){status.textContent=error.message;button.disabled=false;}}
+    }
+    if (!daily) {
+        panel.innerHTML='<form>'+data.questions.map(choices).join('')+'<button>Submit assessment</button><p role="status"></p></form>';
+        const form=panel.firstElementChild;
+        form.onsubmit=event=>{
+            event.preventDefault();
+            const values=new FormData(form);
+            answers=data.questions.map((_,i)=>Number(values.get('q'+i)));write(key,JSON.stringify(answers));
+            submit(form.querySelector('button'),form.querySelector('[role=status]'));
+        };
+        return;
+    }
+    panel.innerHTML='<div class="wheel-wrap" aria-hidden="true"><div class="wheel-pointer"></div><div class="daily-wheel">'+
+        [1,2,3,4,5].map((n,i)=>'<span style="--turn:'+(i*72+36)+'deg">'+n+'</span>').join('')+
+        '</div></div><p id="wheel-progress"></p><div id="wheel-stage"></div><p id="wheel-status" role="status"></p>';
+    const stage=panel.querySelector('#wheel-stage'),status=panel.querySelector('#wheel-status'),label=panel.querySelector('#wheel-progress');
+    const disk=panel.querySelector('.daily-wheel');
+    let rotation=0;
+    function next() {
+        const i=answers.length;
+        label.textContent=i+' of 5 answered';
+        if (i===5) {
+            stage.innerHTML='<button>Submit five answers</button>';
+            stage.firstElementChild.onclick=event=>submit(event.currentTarget,status);
+            return;
+        }
+        stage.innerHTML='<button>Spin for question '+(i+1)+'</button>';
+        stage.firstElementChild.onclick=event=>{
+            event.currentTarget.disabled=true;
+            rotation=rotation-(rotation%360)+1080+(360-(i*72+36));
+            disk.style.transform='rotate('+rotation+'deg)';
+            setTimeout(()=>{
+                if(!panel.isConnected)return;
+                stage.innerHTML='<form>'+choices(data.questions[i],i)+'<button>Save answer</button></form>';
+                const form=stage.firstElementChild;
+                form.onsubmit=event=>{
+                    event.preventDefault();
+                    answers.push(Number(new FormData(form).get('q'+i)));write(key,JSON.stringify(answers));next();
+                    stage.querySelector('button')?.focus();
+                };
+                form.querySelector('input')?.focus();
+            },matchMedia('(prefers-reduced-motion: reduce)').matches?0:560);
+        };
+    }
+    next();
+}
+const judgeCases = [
+    'Empty input, adjacent meetings, and a long meeting that blocks shorter meetings.',
+    'One symbol, equal frequencies, and a merge total requiring a wide integer.',
+    'Disconnected graphs, parallel edges, tied weights, and cycles.',
+    'Zero capacity, exact fit, and fractional value rounded to two decimals.',
+    'Unreachable vertices, zero-cost edges, and duplicate edges.',
+    'Repeated deadlines, deadlines larger than n, and zero reward.',
+    'Adjacent talks, ties in end times, and no proposals.',
+    'Competing tasks with the same deadline and high-profit late tasks.',
+    'Zero capacity, fractional loading, and equal value density.',
+    'Zero amount, an unreachable amount, and denominations where greedy fails.',
+    'Empty input, nested intervals, duplicate intervals, and touching endpoints.',
+    'An empty stack, zero-height crates, and stacks already equal.'
+];
+const whyMethod = [
+    'Finishing first gives every remaining talk at least as much room as any later first choice.',
+    'The two lightest weights can be siblings at the deepest level of an optimal Huffman tree.',
+    'A cheapest crossing edge can safely join two separate components.',
+    'Because cargo is divisible, swapping equal weights for higher-value cargo improves the result.',
+    'Nonnegative edges ensure no later path can improve the nearest distance you have settled.',
+    'Schedule high rewards in the latest available slot to preserve earlier slots for tighter deadlines.',
+    'Finishing a talk early preserves every option available after a later finish.',
+    'Booking flexible work as late as possible protects earlier slots.',
+    'A higher-value kilogram can replace a lower-value one without changing the load.',
+    'Largest-note-first can fail. Dynamic programming compares all possible final notes for each exact amount.',
+    'Sorting puts potential overlaps next to each other, so a single scan can track the furthest end.',
+    'A tallest stack must lose height before all three can have the same total.'
+];
+function interviewCards(index) {
+    return card(index===9||index===10?'Why this approach?':'Why greedy?',paragraph(whyMethod[index])+
+        '<p><strong>Why DSA?</strong> Choose a structure that keeps the information you need and an algorithm that uses it without repeating work.</p>'+
+        '<p><strong>Relevance to placements</strong> State your rule, explain why it works, test an edge case, then give time and space complexity.</p>')+
+        card('HackerRank-style submission','<p>Read from standard input and print only the result in the format shown. If the test provides a starter function, keep its signature and adapt the logic to it.</p><p><strong>Hidden-case practice</strong></p>'+paragraph(judgeCases[index]));
 }
 
 function showGoogleGate(title) {
@@ -515,12 +749,20 @@ async function render() {
     if (current==='#path') { drawPath(); return; }
     if (!profile) {showGoogleGate(current==='#admin'?'Admin sign-in':'Sign in with Google');return;}
     if (current==='#rewards') {drawRewards();return;}
+    if (current==='#profile') {drawProfile();return;}
+    if (current==='#wheel') {drawQuiz('daily');return;}
+    if (current.startsWith('#quiz/')) {
+        const [,kind,session]=current.split('/');const index=Number(session)-1;
+        if(index<0||index>=titles.length){drawPath();return;}
+        drawQuiz(kind,index);return;
+    }
     if (current==='#admin') {drawAdmin();return;}
     const index=current==='#lesson' ? Math.max(0,titles.findIndex((_,i)=>!completed(i))) : Number(current.split('/')[1])-1;
     if (!Number.isInteger(index)||index<0||index>=titles.length) {drawPath();return;}
     main.innerHTML='<section class="wrap section" role="status">Loading session…</section>';
     try {
-        const payload=await apiData('/api/lesson?session='+index);
+        const payload=offlineMode?offlineLesson(index):await apiData('/api/lesson?session='+index);
+        if(!payload) throw new Error('Save this session while online before opening it offline.');
         if (version===renderVersion) drawLesson({index,date,topic:payload.topic},payload);
     } catch(error) {
         if (version===renderVersion) main.innerHTML='<section class="wrap section"><h2>Session unavailable</h2><p>'+escape(error.message)+'</p><a href="#path">Back to sessions</a></section>';
@@ -532,9 +774,10 @@ function tick() {
     document.querySelector('#date').textContent=fullDate.format(time);
     if (activeKey!==route()+istDate(time).date) render();
 }
-await sync();
+initializeOffline();
+if(navigator.onLine) await sync();
 tick();
-if (googleHere) googleClient().catch(()=>{});
+if (googleHere && navigator.onLine) googleClient().catch(()=>{});
 setInterval(tick,1000);
 setInterval(()=>{
     if (profile && googleUser && !document.hidden) apiData('/api/profile',{},googleUser).catch(()=>{});
