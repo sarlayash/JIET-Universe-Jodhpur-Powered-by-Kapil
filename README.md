@@ -1,0 +1,32 @@
+# JIET Code Lab
+JIET Universe, Jodhpur · Powered by Kapil
+
+[Open the live student portal](https://jiet-code-lab-by-kapil.stableflea2048.chatgpt.site).
+
+## Open the portal
+
+1. Extract the ZIP.
+2. With Node.js 22 or later installed, run **Open JIET Code Lab.cmd** on Windows. On other systems, run **node server.mjs** from the extracted folder and open **http://127.0.0.1:8080**.
+3. Enter a name and begin during the daily lab hours of 8:00 am to 8:00 pm India Standard Time.
+
+The server starts on localhost. For student access, deploy the Node server behind your institution's HTTPS reverse proxy. Set **JIET_HOST** to the required interface, **PORT** to the app port, and **JIET_ORIGIN** to the public HTTPS origin. Keep the project directory writable and persistent for **visitors.log**. Run a single instance if using the bundled file-based visitor count.
+
+The first module uses the attachment's six Greedy Algorithms topics. Its six-day cycle starts on 6 December 2026 and repeats. The server selects one lesson each date, serves only that day's lesson when open, and uses server time for the gate. The landing page and syllabus remain available when classes are closed.
+
+Learner names, drafts and daily completion are stored on the browser. The visitor counter counts browser identifiers registered with this server. Different browser profiles may count separately.
+
+## Enable Run code
+
+The editor, worked solutions, downloads and sample walkthroughs are available without a compiler service. To run learner-authored code in Java, C, C++ and Python, connect an institution-managed Judge0 CE instance that has the four runtimes installed.
+
+- Set **JIET_JUDGE0_URL** to the Judge0 API base URL. Use a version whose language IDs are 50 (C), 54 (C++), 62 (Java), and 71 (Python), or adjust the ID mapping in server.mjs to match your instance.
+- Set **JIET_JUDGE0_TOKEN** on the server when your service requires an X-Auth-Token. The browser never receives it.
+- Configure the Judge0 sandbox to deny network access in executed programs. Put the runner behind private network or authenticated service access.
+- Restart the lab and use **Run code** with the sample input. **Show sample result** displays the curated walkthrough output.
+
+## Artwork
+
+Built-in ImageGen produced the illustrations. The artwork is illustrative.
+
+- **dist/assets/hero.jpg** — Editorial photographic landing hero, Indian engineering students collaborating over a laptop in a warm sandstone Jodhpur modern university studio, dark forest green accents, natural real photography, landscape, no lettering or logos.
+- **dist/assets/jodhpur.jpg** — Wide photographic banner, Jodhpur blue city from a sandstone rooftop at dawn, engineering student's open notebook and laptop in foreground, forest green and warm sandstone palette, no lettering.
