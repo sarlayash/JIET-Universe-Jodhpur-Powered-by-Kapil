@@ -30,3 +30,4 @@ Built-in ImageGen produced the illustrations. The artwork is illustrative.
 
 - **dist/assets/hero.jpg** — Editorial photographic landing hero, Indian engineering students collaborating over a laptop in a warm sandstone Jodhpur modern university studio, dark forest green accents, natural real photography, landscape, no lettering or logos.
 - **dist/assets/jodhpur.jpg** — Wide photographic banner, Jodhpur blue city from a sandstone rooftop at dawn, engineering student's open notebook and laptop in foreground, forest green and warm sandstone palette, no lettering.
+
