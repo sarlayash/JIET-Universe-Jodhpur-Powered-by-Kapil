@@ -14,7 +14,90 @@ let activeKey = '', renderVersion = 0;
 const now = () => new Date(Date.now()+serverOffset);
 const route = () => ['#lesson','#path','#rewards'].includes(location.hash) ? location.hash : '#home';
 
-const profileKey = () => 'jiet.progress.'+name.normalize('NFKC').toLowerCase();
+
+const googlePortal = 'https://sarlayash.github.io/JIET-Universe-Jodhpur-Powered-by-Kapil/';
+const googleHere = location.hostname==='sarlayash.github.io' || location.hostname==='localhost';
+const firebaseSdk = 'https://www.gstatic.com/firebasejs/13.4.0/';
+const firebaseConfig = {
+    apiKey: 'AIzaSyCz6bAcN9kCvU6Fp822wq_W9Jc4hfupS48',
+    authDomain: 'picture-connect-with-kapil.firebaseapp.com',
+    projectId: 'picture-connect-with-kapil',
+    messagingSenderId: '461344041752',
+    appId: '1:461344041752:web:be01873e0d4eff25d04c6d'
+};
+let googleUser = null;
+let googleClientPromise;
+let changingGoogleSession = false;
+function syncGoogleUser(user) {
+    const previous = googleUser?.uid;
+    googleUser = user;
+    if (user?.uid) {
+        const displayName = String(user.displayName || '').trim().slice(0,80) || 'Learner';
+        const guestName = read('jiet.name') || '';
+        const target = 'jiet.progress.google.'+user.uid;
+        if (guestName && nameKey(guestName)===nameKey(displayName) && read(target)===null) {
+            const previousProgress = read('jiet.progress.'+nameKey(guestName));
+            if (previousProgress) write(target,previousProgress);
+        }
+        name = displayName;
+    } else if (previous) {
+        name = read('jiet.name') || '';
+    }
+    if (previous!==googleUser?.uid && !changingGoogleSession) render();
+}
+function googleClient() {
+    if (!googleClientPromise) {
+        googleClientPromise = Promise.all([
+            import(firebaseSdk+'firebase-app.js'),
+            import(firebaseSdk+'firebase-auth.js')
+        ]).then(([appSdk,authSdk])=>{
+            const auth = authSdk.getAuth(appSdk.initializeApp(firebaseConfig,'jiet-code-lab'));
+            authSdk.onAuthStateChanged(auth,syncGoogleUser);
+            return {auth,authSdk};
+        }).catch(error=>{googleClientPromise=undefined;throw error;});
+    }
+    return googleClientPromise;
+}
+function googleError(error) {
+    return ({
+        'auth/popup-blocked':'Allow sign-in pop-ups for this page and try again.',
+        'auth/popup-closed-by-user':'The sign-in window was closed. You can try again.',
+        'auth/cancelled-popup-request':'A sign-in window is already open.',
+        'auth/unauthorized-domain':'Open the GitHub Pages portal to continue with Google.',
+        'auth/network-request-failed':'Google sign-in could not connect. Try again shortly.'
+    })[error?.code] || 'Google sign-in is temporarily unavailable. You can still enter your name.';
+}
+async function useGoogle(button) {
+    const status = document.querySelector('#google-status');
+    const signingOut = Boolean(googleUser);
+    button.disabled=true;
+    status.textContent=signingOut?'Signing out…':'Opening Google sign-in…';
+    changingGoogleSession=true;
+    try {
+        const {auth,authSdk}=await googleClient();
+        if (signingOut) {
+            await authSdk.signOut(auth);
+            syncGoogleUser(null);
+            render();
+        } else {
+            const provider=new authSdk.GoogleAuthProvider();
+            provider.setCustomParameters({prompt:'select_account'});
+            const result=await authSdk.signInWithPopup(auth,provider);
+            syncGoogleUser(result.user);
+            if (route()==='#lesson') render();
+            else location.hash='lesson';
+        }
+    } catch(error) {
+        status.textContent=signingOut?'Sign-out could not finish. Try again.':googleError(error);
+        button.disabled=false;
+    } finally {changingGoogleSession=false;}
+}
+const googleButton = () => googleHere ?
+    '<button class="secondary" type="button" id="google-action">'+(googleUser?'Sign out of Google':'Continue with Google')+'</button>' :
+    '<a class="button secondary" href="'+googlePortal+'">Continue with Google on GitHub Pages</a>';
+
+const nameKey = value => value.normalize('NFKC').toLowerCase();
+const profileKey = () => googleUser ? 'jiet.progress.google.'+googleUser.uid : 'jiet.progress.'+nameKey(name);
 const visitorId = read('jiet.visitor') || crypto.randomUUID();
 write('jiet.visitor',visitorId);
 const completed = date => progress().some(([day])=>day===date);
@@ -164,17 +247,19 @@ document.querySelector('#visitors').textContent = recentVisits+' visits on this 
 
 function drawHome(slot) {
     const join = name ?
-        '<a class="button" href="#lesson">Open daily lab</a> <button class="secondary" id="rename" type="button">Change name</button>' :
+        '<a class="button" href="#lesson">Open daily lab</a> '+(googleUser?'':'<button class="secondary" id="rename" type="button">Change name</button>') :
         '<form class="join" id="join"><label class="sr-only" for="learner">Your name</label><input id="learner" name="learner" placeholder="Enter your name" maxlength="60" autocomplete="given-name" required><button>Begin the journey</button></form>';
     main.innerHTML = '<section class="hero"><div class="wrap hero-grid"><div>'+intro+
         '<h1>One day.<br>One problem.<br><em>One learning.</em></h1><p class="lede">Build your problem-solving skills one day at a time. Start with a familiar situation, see the idea in action, then try it in code.</p>'+
-        (name ? '<p>Welcome, '+escape(name)+'.</p>' : '')+join+'<p class="status">'+message(slot)+'</p></div>'+
+        (name ? '<p>Welcome, '+escape(name)+'.'+(googleUser?' You’re signed in with Google.':'')+'</p>' : '')+join+
+        '<div class="google-entry">'+googleButton()+'<p id="google-status" class="status" role="status"></p></div><p class="status">'+message(slot)+'</p></div>'+
         '<figure><img src="assets/hero.jpg" alt="Engineering students working together at a laptop"><figcaption>Data structures &amp; advanced coding</figcaption></figure></div></section>'+
         '<section class="wrap section"><div class="today"><div><p class="eyebrow">Today’s problem</p><h2>'+escape(titles[slot.index])+'</h2><p class="where">'+slot.topic+' · '+fullDate.format(now())+'</p></div><a class="button secondary" href="#lesson">'+(slot.open?'View today’s lab':'View lab hours')+'</a></div>'+
         '<div class="grid"><article class="card"><h3>Understand the problem</h3><p>Use a campus example to see what you’re solving and why it matters.</p></article><article class="card"><h3>Follow the decisions</h3><p>Step through an example and compare three ways to solve it.</p></article><article class="card"><h3>Practise for placements</h3><p>Write code in Java, C, C++ or Python and rehearse your interview explanation.</p></article></div></section>'+
         '<aside class="wrap banner"><img src="assets/jodhpur.jpg" alt="Jodhpur rooftops at dawn with a laptop and notebook in the foreground" loading="lazy"><div><h2>Start with Greedy Algorithms</h2><p>Six sessions that show when a good choice now leads to the best result overall.</p><p><a href="#path">Explore the syllabus</a></p></div></aside>'+
         '<section class="wrap section comments-section"><h2>Today’s learner comments</h2><p class="where">Up to five comments shared anonymously by learners.</p><div id="daily-comments" aria-live="polite">Loading comments…</div></section>';
     showDailyComments();
+    document.querySelector('#google-action')?.addEventListener('click',event=>useGoogle(event.currentTarget));
     document.querySelector('#join')?.addEventListener('submit', event => {
         event.preventDefault();
         const input = document.querySelector('#learner');
@@ -253,7 +338,7 @@ function drawLesson(slot, payload) {
     const editor = document.querySelector('#editor');
     const output = document.querySelector('#output');
     const run = document.querySelector('#run');
-    const draft = ()=>'jiet.draft.'+slot.date+'.'+select.value;
+    const draft = ()=>'jiet.draft.'+(googleUser?'google.'+googleUser.uid+'.':'')+slot.date+'.'+select.value;
     function restoreDraft() {
         editor.value = read(draft()) ?? ({Python:'# Write your solution here.\n',Java:'public class Main {\n    public static void main(String[] args) {\n    }\n}\n',C:'#include <stdio.h>\nint main(void) {\n    return 0;\n}\n','C++':'#include <iostream>\nint main() {\n    return 0;\n}\n'}[select.value]);
     }
@@ -341,6 +426,7 @@ function tick() {
 }
 await sync();
 tick();
+if (googleHere) googleClient().catch(()=>{});
 setInterval(tick,1000);
 addEventListener('hashchange',()=>{render();scrollTo(0,0);});
 document.addEventListener('visibilitychange',()=>{if (!document.hidden) tick();});

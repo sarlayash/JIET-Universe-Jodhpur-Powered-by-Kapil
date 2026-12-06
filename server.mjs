@@ -29,7 +29,7 @@ const publicOrigin = process.env.JIET_ORIGIN;
 
 function reply(res,status,data,type='application/json; charset=utf-8') {
     res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-        'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+        'Content-Security-Policy':"default-src 'self'; script-src 'self' https://www.gstatic.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src https://picture-connect-with-kapil.firebaseapp.com; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
         'Referrer-Policy':'no-referrer'});
     res.end(Buffer.isBuffer(data) ? data : JSON.stringify(data));
 }

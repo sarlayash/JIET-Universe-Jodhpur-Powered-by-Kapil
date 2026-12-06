@@ -15,6 +15,12 @@ The twelve-day cycle starts on 6 December 2026 and repeats. It includes the six 
 
 Learner names, drafts and daily completion are stored on the browser. The visitor counter counts browser identifiers registered with this server. Different browser profiles may count separately.
 
+## Google sign-in
+
+The live GitHub Pages portal supports optional Google sign-in through Firebase Authentication. Learners can also enter a name and start as guests. XP and awards remain browser-local. If the Google display name matches a guest profile on the same browser, existing guest progress is copied to the new Google profile on first use.
+
+For local Google sign-in, open the app using `http://localhost:8080`. The Firebase project allows `sarlayash.github.io` and `localhost`. The alternate Sites origin directs Google sign-in to GitHub Pages.
+
 ## Daily rewards and feedback
 
 Completing a daily lesson awards 100 XP. Learners earn badges after one and six distinct lessons and a completion certificate after all twelve. Rewards are stored on the learner's browser, and earned awards can be downloaded as PNGs.
