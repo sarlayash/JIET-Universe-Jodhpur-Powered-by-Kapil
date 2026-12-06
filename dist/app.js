@@ -346,7 +346,7 @@ function drawLesson(slot, payload) {
         card('Hidden-style practice cases',practiceCaseList(cases))+
         card('Best practices and tips',paragraph(tips)+'<p>Try a tiny input by hand before coding. Use descriptive names and test the boundaries in the input contract.</p>')+'</div>'+
         '<div class="stack">'+card('Sample test case','<div class="sample-io"><div><h4>Input</h4><pre>'+escape(input)+'</pre></div><div class="io-arrow" aria-hidden="true">→</div><div><h4>Output</h4><pre>'+escape(expected)+'</pre></div></div><p class="where">This is the format used by HackerRank, LeetCode and GeeksforGeeks: read the input, apply the algorithm, and print only the output.</p>')+
-        card('Input → logic → output','<div class="logic-visual" aria-label="Algorithm flow"><div class="flow-node input-node"><strong>Input</strong><span>'+escape(input.split('\\n')[0])+(input.includes('\\n')?' …':'')+'</span></div><div class="flow-line">↓</div><div class="flow-node"><strong>Choose</strong><span>'+escape(moves[0]||'Apply the rule')+'</span></div><div class="flow-line">↓</div><div class="flow-node"><strong>Update</strong><span>'+escape(moves[1]||'Update the remaining state')+'</span></div><div class="flow-line">↓</div><div class="flow-node output-node"><strong>Output</strong><span>'+escape(expected)+'</span></div></div>')+
+        card('Input → logic → output','<div class="logic-visual" aria-label="Algorithm flow"><div class="flow-node input-node"><strong>Input</strong><span>'+escape(input.split('\\n')[0])+(input.includes('\\n')?' …':'')+'</span></div><div class="flow-line">↓</div><div class="flow-node"><strong>Choose</strong><span>'+escape(moves[0]||'Apply the rule')+'</span></div><div class="flow-line">↓</div><div class="flow-node"><strong>Update</strong><span>'+escape(moves[1]||'Update the remaining state')+'</span></div><div class="flow-line">↓</div><div class="flow-node output-node"><strong>Output</strong><span>'+escape(expected)+'</span></div></div><button type="button" class="secondary" id="play-flow">▶ Play logic animation</button><p class="where" id="flow-status" role="status">Watch the algorithm move through each decision.</p>')+
         card('Walk through the sample','<div class="stepper" aria-label="Walkthrough steps">'+frames.map((_,i)=>'<button type="button" class="secondary" data-step="'+i+'">'+(i+1)+'</button>').join('')+'</div><div class="trace" aria-live="polite"></div>')+
         card('Flowchart','<ol class="flow">'+['Start',...moves,'End'].map(step=>'<li>'+escape(step)+'</li>').join('')+'</ol>')+
         card('Pseudocode','<pre>'+escape(pseudocode)+'</pre>')+
@@ -369,6 +369,23 @@ function drawLesson(slot, payload) {
     };
     document.querySelectorAll('[data-step]').forEach(button=>button.onclick=()=>frame(Number(button.dataset.step)));
     frame(0);
+    const play=document.querySelector('#play-flow');
+    const flowStatus=document.querySelector('#flow-status');
+    const logicVisual=document.querySelector('.logic-visual');
+    let animationTimer;
+    play.onclick=()=>{
+        clearInterval(animationTimer);
+        let step=0;
+        play.disabled=true;
+        play.textContent='⏸ Playing…';
+        logicVisual?.classList.add('is-playing');
+        animationTimer=setInterval(()=>{
+            frame(step);
+            flowStatus.textContent='Step '+(step+1)+' of '+frames.length+': '+frames[step];
+            step++;
+            if(step>=frames.length){clearInterval(animationTimer);logicVisual?.classList.remove('is-playing');play.disabled=false;play.textContent='↻ Play again';}
+        },1100);
+    };
     const select = document.querySelector('#lang');
     const editor = document.querySelector('#editor');
     const stdin = document.querySelector('#stdin');
