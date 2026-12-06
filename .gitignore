@@ -1,1 +1,3 @@
 visitors.log
+dist/server/
+feedback.sqlite*

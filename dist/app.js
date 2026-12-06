@@ -12,16 +12,143 @@ let serverOffset = 0, runner = false;
 let name = read('jiet.name') || '';
 let activeKey = '', renderVersion = 0;
 const now = () => new Date(Date.now()+serverOffset);
-const route = () => ['#lesson','#path'].includes(location.hash) ? location.hash : '#home';
-const completed = date => read('jiet.done.'+date) === 'yes';
+const route = () => ['#lesson','#path','#rewards'].includes(location.hash) ? location.hash : '#home';
+
+const profileKey = () => 'jiet.progress.'+name.normalize('NFKC').toLowerCase();
+const visitorId = read('jiet.visitor') || crypto.randomUUID();
+write('jiet.visitor',visitorId);
+const completed = date => progress().some(([day])=>day===date);
+function progress() {
+    let records = {};
+    try { records = JSON.parse(read(profileKey()) || '{}'); } catch {}
+    return Object.entries(records)
+        .filter(([date,index])=>/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isInteger(index) && index>=0 && index<titles.length)
+        .sort(([a],[b])=>a.localeCompare(b));
+}
+if (name && !read('jiet.legacyProgressMigrated')) {
+    try {
+        const legacy = Object.keys(localStorage).filter(key=>/^jiet\.done\.\d{4}-\d{2}-\d{2}$/.test(key) && read(key)==='yes');
+        const records = Object.fromEntries(progress());
+        for (const key of legacy) {
+            const date=key.slice('jiet.done.'.length);
+            const days=Math.round((Date.parse(date)-Date.UTC(2026,11,6))/86_400_000);
+            const previousLength=date<'2026-12-12' ? 6 : titles.length;
+            records[date] ??= ((days%previousLength)+previousLength)%previousLength;
+        }
+        write(profileKey(),JSON.stringify(records));
+        write('jiet.legacyProgressMigrated','yes');
+    } catch {}
+}
+const awards=[
+    {title:'First Step',detail:'Complete 1 different lesson',threshold:1,icon:'01',type:'Achievement badge'},
+    {title:'Problem Solver',detail:'Complete 6 different lessons',threshold:6,icon:'06',type:'Achievement badge'},
+    {title:'JIET Code Lab Completion',detail:'Complete all 12 different lessons',threshold:12,icon:'12',type:'Completion certificate'}
+];
+function downloadAward(award,earned) {
+    const certificate=award.threshold===12;
+    const canvas=document.createElement('canvas');
+    canvas.width=certificate?1600:1200;
+    canvas.height=certificate?1000:1200;
+    const g=canvas.getContext('2d');
+    const w=canvas.width, h=canvas.height;
+    function line(content,y,size,color,face='system-ui',weight='600',max=w-180) {
+        g.font=weight+' '+size+'px '+face;
+        while (g.measureText(content).width>max && size>24) g.font=weight+' '+(--size)+'px '+face;
+        g.fillStyle=color;g.textAlign='center';g.fillText(content,w/2,y,max);
+    }
+    g.fillStyle='#102a24';g.fillRect(0,0,w,h);
+    g.strokeStyle='#d6ed83';g.lineWidth=5;g.strokeRect(42,42,w-84,h-84);
+    g.strokeStyle='#557162';g.lineWidth=1;g.strokeRect(58,58,w-116,h-116);
+    line('JIET CODE LAB',128,40,'#d6ed83');
+    line('JIET Universe, Jodhpur · Powered by Kapil',188,31,'#d9e9de');
+    if (!certificate) {
+        g.beginPath();g.arc(w/2,396,134,0,Math.PI*2);g.fillStyle='#d6ed83';g.fill();
+        line(award.icon,440,108,'#102a24','Georgia','700');
+    }
+    line(award.type.toUpperCase(),certificate?330:623,31,'#d6ed83');
+    line(name,certificate?473:845,certificate?94:68,'#ffffff','Georgia','700');
+    line(award.title,certificate?574:747,certificate?62:82,'#ffffff','Georgia','700');
+    line(award.detail.replace(/^Complete /,'Completed '),certificate?652:930,36,'#d9e9de');
+    line('Earned '+fullDate.format(new Date(earned+'T06:30:00Z')),certificate?808:1040,30,'#d6ed83');
+    line('JIET CODE LAB · LEARNER PROGRESS',certificate?886:1095,24,'#d9e9de');
+    canvas.toBlob(blob=>{
+        if (!blob) return;
+        const url=URL.createObjectURL(blob), link=document.createElement('a');
+        link.href=url;link.download='JIET-Code-Lab-'+award.title.replaceAll(' ','-')+'.png';
+        link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    },'image/png');
+}
+function drawRewards() {
+    if (!name) {
+        main.innerHTML='<section class="wrap section">'+intro+'<h2>Rewards</h2><p>Enter your name to see your XP, badges and certificate.</p><a class="button" href="#home">Enter your name</a></section>';
+        return;
+    }
+    const records=progress();
+    const milestones=new Map();
+    for (const [date,index] of records) if (!milestones.has(index)) milestones.set(index,date);
+    const distinct=milestones.size, xp=records.length*100;
+    main.innerHTML='<section class="wrap section">'+intro+'<h2>'+escape(name)+'’s rewards</h2><div class="reward-summary card"><div><strong>'+new Intl.NumberFormat('en-IN').format(xp)+' XP</strong><span>100 XP per completed day</span></div><div><strong>'+distinct+' / '+titles.length+'</strong><span>Different lessons completed</span></div></div>'+
+        '<p class="where reward-copy">Mark a daily lesson complete to earn XP. Rewards reflect your recorded learning progress on this browser. Download earned awards as PNGs to share on LinkedIn.</p><div class="grid">'+
+        awards.map((award,i)=>{
+            const unlocked=distinct>=award.threshold;
+            return '<article class="card reward-card"><span class="pill">'+(unlocked?'Earned':'Locked')+'</span><p class="eyebrow">'+award.type+'</p><h3>'+award.title+'</h3><p>'+award.detail+'.</p><button type="button" data-award="'+i+'"'+(unlocked?'':' disabled')+'>Download PNG</button></article>';
+        }).join('')+'</div></section>';
+    main.querySelectorAll('[data-award]:enabled').forEach(button=>button.onclick=()=>{
+        const award=awards[Number(button.dataset.award)];
+        downloadAward(award,[...milestones.values()][award.threshold-1]);
+    });
+}
+
+function showDailyComments() {
+    const list=document.querySelector('#daily-comments');
+    if (!list) return;
+    fetch('/api/feedback',{cache:'no-store'}).then(async response=>{
+        if (!response.ok) throw Error();
+        const {comments}=await response.json();
+        list.replaceChildren();
+        if (!comments.length) {list.textContent='No public comments yet today.';return;}
+        for (const comment of comments.slice(0,5)) {
+            const quote=document.createElement('blockquote');
+            quote.textContent=comment;
+            list.append(quote);
+        }
+    }).catch(()=>{list.textContent='Today’s comments are temporarily unavailable.';});
+}
+function feedbackForm() {
+    const rating=(field,label)=>'<label for="rating-'+field+'">'+label+'</label><select name="'+field+'" id="rating-'+field+'" required><option value="">Choose 1–5</option>'+
+        [1,2,3,4,5].map(n=>'<option value="'+n+'">'+n+'</option>').join('')+'</select>';
+    return '<form id="feedback-form"><p>Rate today’s lesson. 1 means poor and 5 means excellent.</p><div class="ratings">'+rating('content','Content')+rating('delivery','Delivery')+'</div>'+
+        '<label for="feedback-comment">Optional public comment</label><textarea class="input" id="feedback-comment" name="comment" maxlength="240" placeholder="What helped you learn today?"></textarea>'+
+        '<label class="consent"><input type="checkbox" name="share"> Share my comment anonymously on the landing page</label>'+
+        '<p class="where status">Keep names, links and contact details out of public comments. Ratings are saved separately from learner names.</p><button type="submit">Submit feedback</button><p class="status" id="feedback-status" role="status"></p></form>';
+}
+function bindFeedback(slot) {
+    const form=document.querySelector('#feedback-form');
+    if (!form) return;
+    form.onsubmit=async event=>{
+        event.preventDefault();
+        const status=document.querySelector('#feedback-status'), button=form.querySelector('button');
+        const data=new FormData(form);
+        const comment=String(data.get('comment')||'').trim(), share=data.has('share');
+        if (comment && !share) {status.textContent='Select anonymous sharing to include your comment, or clear the comment to send ratings only.';return;}
+        button.disabled=true;status.textContent='Submitting…';
+        try {
+            const response=await fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json','X-Lab-Visitor':visitorId},
+                body:JSON.stringify({content:Number(data.get('content')),delivery:Number(data.get('delivery')),comment,share})});
+            const result=await response.json();
+            status.textContent=response.ok?'Thanks. Your feedback has been recorded.':result.error || 'Feedback could not be saved.';
+            if (response.ok || response.status===409) {write('jiet.feedback.'+slot.date,'yes');button.textContent='Feedback recorded';}
+            else button.disabled=false;
+        } catch {status.textContent='Feedback is temporarily unavailable. Try again shortly.';button.disabled=false;}
+    };
+}
+
 const message = slot => slot.open ? 'Open now · Locks at 8:00 pm IST' : 'Lab closed · Opens at 8:00 am IST';
 const intro = '<p class="eyebrow">JIET Universe · Jodhpur · Powered by Kapil</p>';
 
 async function sync() {
     try {
-        const id = read('jiet.visitor') || crypto.randomUUID();
-        write('jiet.visitor',id);
-        const response = await fetch('/api/status', {headers:{'X-Lab-Visitor':id}, cache:'no-store'});
+        const response = await fetch('/api/status', {headers:{'X-Lab-Visitor':visitorId}, cache:'no-store'});
         if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return;
         const data = await response.json();
         if (!Number.isFinite(data.now)) return;
@@ -45,7 +172,9 @@ function drawHome(slot) {
         '<figure><img src="assets/hero.jpg" alt="Engineering students working together at a laptop"><figcaption>Data structures &amp; advanced coding</figcaption></figure></div></section>'+
         '<section class="wrap section"><div class="today"><div><p class="eyebrow">Today’s problem</p><h2>'+escape(titles[slot.index])+'</h2><p class="where">'+slot.topic+' · '+fullDate.format(now())+'</p></div><a class="button secondary" href="#lesson">'+(slot.open?'View today’s lab':'View lab hours')+'</a></div>'+
         '<div class="grid"><article class="card"><h3>Understand the problem</h3><p>Use a campus example to see what you’re solving and why it matters.</p></article><article class="card"><h3>Follow the decisions</h3><p>Step through an example and compare three ways to solve it.</p></article><article class="card"><h3>Practise for placements</h3><p>Write code in Java, C, C++ or Python and rehearse your interview explanation.</p></article></div></section>'+
-        '<aside class="wrap banner"><img src="assets/jodhpur.jpg" alt="Jodhpur rooftops at dawn with a laptop and notebook in the foreground" loading="lazy"><div><h2>Start with Greedy Algorithms</h2><p>Six sessions that show when a good choice now leads to the best result overall.</p><p><a href="#path">Explore the syllabus</a></p></div></aside>';
+        '<aside class="wrap banner"><img src="assets/jodhpur.jpg" alt="Jodhpur rooftops at dawn with a laptop and notebook in the foreground" loading="lazy"><div><h2>Start with Greedy Algorithms</h2><p>Six sessions that show when a good choice now leads to the best result overall.</p><p><a href="#path">Explore the syllabus</a></p></div></aside>'+
+        '<section class="wrap section comments-section"><h2>Today’s learner comments</h2><p class="where">Up to five comments shared anonymously by learners.</p><div id="daily-comments" aria-live="polite">Loading comments…</div></section>';
+    showDailyComments();
     document.querySelector('#join')?.addEventListener('submit', event => {
         event.preventDefault();
         const input = document.querySelector('#learner');
@@ -110,7 +239,8 @@ function drawLesson(slot, payload) {
         '<pre id="output" role="status">Output appears here.</pre>')+'</div>'+
         '<div class="full">'+card('Compare approaches','<div class="table-scroll"><table><thead><tr><th scope="col">Approach</th><th scope="col">Method and complexity</th></tr></thead><tbody>'+
         [ordinary,best,smart].map((item,i)=>'<tr><th scope="row">'+groups[i]+'</th><td>'+escape(item)+'</td></tr>').join('')+'</tbody></table></div>')+'</div>'+
-        '<div class="full toolbar"><button id="done">'+(completed(slot.date)?'Completed today':'Mark today complete')+'</button><span id="done-status" role="status"></span></div></div>';
+        '<div class="full toolbar"><button id="done"'+(completed(slot.date)?' disabled':'')+'>'+(completed(slot.date)?'Completed today':'Mark today complete · +100 XP')+'</button><a class="button secondary" href="#rewards">View rewards</a><span id="done-status" role="status"></span></div>'+
+        '<div class="full">'+card('Daily feedback',read('jiet.feedback.'+slot.date)==='yes'?'<p>Today’s feedback was recorded on this browser.</p>':feedbackForm())+'</div></div>';
     const frame = index=>{
         document.querySelector('.trace').innerHTML = '<div class="tokens">'+visuals[index].split(';').map(label=>
             '<span class="'+(label.startsWith('✓')?'selected':label.startsWith('×')?'rejected':'')+'">'+escape(label)+'</span>').join('')+
@@ -164,10 +294,19 @@ function drawLesson(slot, payload) {
         finally {run.disabled = false;}
     };
     document.querySelector('#done').onclick = event=>{
-        write('jiet.done.'+slot.date,'yes');
+        if (completed(slot.date)) return;
+        const current=getDailySlot(now());
+        if (!current.open || current.date!==slot.date) {render();return;}
+        write(profileKey(),JSON.stringify({...Object.fromEntries(progress()),[slot.date]:slot.index}));
+        if (!completed(slot.date)) {
+            document.querySelector('#done-status').textContent='Your browser could not save progress.';
+            return;
+        }
         event.target.textContent = 'Completed today';
-        document.querySelector('#done-status').textContent = 'Progress saved on this browser.';
+        event.target.disabled=true;
+        document.querySelector('#done-status').textContent = 'You earned 100 XP. Progress saved on this browser.';
     };
+    bindFeedback(slot);
 }
 
 async function render() {
@@ -178,6 +317,7 @@ async function render() {
     document.querySelectorAll('nav a').forEach(a=>a.hash===current ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current'));
     if (current==='#home') {drawHome(slot); return;}
     if (current==='#path') {drawPath(slot); return;}
+    if (current==='#rewards') {drawRewards(); return;}
     if (!slot.open || !name) {
         main.innerHTML = '<section class="wrap section simple">'+intro+'<h2>'+ (slot.open?'Enter your name to begin':'The daily lab is closed')+'</h2><p>'+
             (slot.open?'Use your name to start today’s lesson.':'The lab opens every day at 8:00 am and locks at 8:00 pm India Standard Time.')+

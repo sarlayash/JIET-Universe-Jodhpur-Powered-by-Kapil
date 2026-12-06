@@ -1,11 +1,15 @@
 
 import http from 'node:http';
 import {readFile, appendFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {DatabaseSync} from 'node:sqlite';
 import {getDailySlot} from './dist/schedule.js';
 import {lessons} from './dist/lessons.js';
 import {solutions} from './dist/solutions.js';
 
 const visitsFile = new URL('./visitors.log', import.meta.url);
+const feedbackDb = new DatabaseSync(fileURLToPath(new URL('./feedback.sqlite',import.meta.url)));
+feedbackDb.exec('CREATE TABLE IF NOT EXISTS feedback (day TEXT NOT NULL, visitor TEXT NOT NULL, content INTEGER NOT NULL, delivery INTEGER NOT NULL, comment TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (day, visitor))');
 const visitors = new Set((await readFile(visitsFile,'utf8').catch(error=>{
     if (error.code==='ENOENT') return '';
     throw error;
@@ -71,6 +75,27 @@ http.createServer(async (req,res)=>{
         const path = new URL(req.url,'http://localhost').pathname;
         const now = new Date();
         const slot = getDailySlot(now);
+        if (path==='/api/feedback' && (req.method==='GET' || req.method==='POST')) {
+            if (req.method==='GET') {
+                const comments=feedbackDb.prepare('SELECT comment FROM feedback WHERE day = ? AND comment IS NOT NULL ORDER BY created_at DESC, visitor LIMIT 5')
+                    .all(slot.date).map(row=>row.comment);
+                return reply(res,200,{comments});
+            }
+            if (!slot.open) return reply(res,423,{error:'Feedback opens during the daily lab.'});
+            const visitor=req.headers['x-lab-visitor'];
+            if (typeof visitor!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(visitor))
+                return reply(res,400,{error:'Reload the portal and try again.'});
+            if (!req.headers['content-type']?.startsWith('application/json')) return reply(res,415,{error:'Expected JSON input.'});
+            const data=await readBody(req);
+            if (!data || ![data.content,data.delivery].every(value=>Number.isInteger(value) && value>=1 && value<=5))
+                return reply(res,400,{error:'Choose a rating from 1 to 5 for both questions.'});
+            const comment=data.share===true && typeof data.comment==='string' ? data.comment.trim() : '';
+            if (comment.length>240 || /[\w.+-]+@[\w.-]+\.[a-z]{2,}|https?:\/\/|(?:\d[\s().+-]*){8}/i.test(comment))
+                return reply(res,400,{error:'Use up to 240 characters, without links or contact details.'});
+            const result=feedbackDb.prepare('INSERT OR IGNORE INTO feedback VALUES (?,?,?,?,?,?)')
+                .run(slot.date,visitor.toLowerCase(),data.content,data.delivery,comment || null,now.getTime());
+            return result.changes ? reply(res,201,{saved:true}) : reply(res,409,{error:'Feedback for today is already recorded.'});
+        }
         if (req.method==='GET' && path==='/api/status') {
             const visitor = req.headers['x-lab-visitor'];
             if (typeof visitor==='string' && /^[0-9a-f-]{36}$/i.test(visitor) && !visitors.has(visitor)) {

@@ -1,21 +1,25 @@
 # JIET Code Lab
 JIET Universe, Jodhpur · Powered by Kapil
 
-[Open the live student portal on GitHub Pages](https://sarlayash.github.io/JIET-Universe-Jodhpur-Powered-by-Kapil/).
-
-GitHub Actions publishes the frontend from `main`. The Sites backend counts visitors and serves the daily lesson during the lab hours.
+[Open the student portal on GitHub Pages](https://sarlayash.github.io/JIET-Universe-Jodhpur-Powered-by-Kapil/). GitHub Actions deploys the frontend, and Sites provides the live backend.
 
 ## Open the portal
 
 1. Extract the ZIP.
-2. With Node.js 22 or later installed, run **Open JIET Code Lab.cmd** on Windows. On other systems, run **node server.mjs** from the extracted folder and open **http://127.0.0.1:8080**.
+2. With Node.js 22.13 or later installed, run **Open JIET Code Lab.cmd** on Windows. On other systems, run **node server.mjs** from the extracted folder and open **http://127.0.0.1:8080**.
 3. Enter a name and begin during the daily lab hours of 8:00 am to 8:00 pm India Standard Time.
 
-The server starts on localhost. For student access, deploy the Node server behind your institution's HTTPS reverse proxy. Set **JIET_HOST** to the required interface, **PORT** to the app port, and **JIET_ORIGIN** to the public HTTPS origin. Keep the project directory writable and persistent for **visitors.log**. Run a single instance if using the bundled file-based visitor count.
+The server starts on localhost. For student access, deploy the Node server behind your institution's HTTPS reverse proxy. Set **JIET_HOST** to the required interface, **PORT** to the app port, and **JIET_ORIGIN** to the public HTTPS origin. Keep the project directory writable and persistent for **visitors.log** and **feedback.sqlite**. Run a single instance if using the bundled file-based visitor count.
 
-The twelve-day cycle starts on 6 December 2026 and repeats. It includes the original six Greedy Algorithms sessions and six applied problems covering conference scheduling, freelancer deadlines, drone delivery, ATM notes, meeting-slot merging and equal stack heights. The server selects one lesson each date, serves only that day's lesson when open, and uses server time for the gate. The landing page and syllabus remain available when classes are closed.
+The twelve-day cycle starts on 6 December 2026 and repeats. It includes the six Greedy Algorithms topics and six applied problems covering conference scheduling, freelancer deadlines, drone delivery, ATM notes, meeting-slot merging and equal stack heights. The server selects one lesson each date, serves only that day's lesson when open, and uses server time for the gate. The landing page and syllabus remain available when classes are closed.
 
 Learner names, drafts and daily completion are stored on the browser. The visitor counter counts browser identifiers registered with this server. Different browser profiles may count separately.
+
+## Daily rewards and feedback
+
+Completing a daily lesson awards 100 XP. Learners earn badges after one and six distinct lessons and a completion certificate after all twelve. Rewards are stored on the learner's browser, and earned awards can be downloaded as PNGs.
+
+Each browser can submit one pair of ratings per IST day during lab hours. The landing page shows up to five anonymous comments that learners choose to share.
 
 ## Enable Run code
 
