@@ -1,7 +1,9 @@
 # JIET Code Lab
 JIET Universe, Jodhpur · Powered by Kapil
 
-[Open the live student portal](https://jiet-code-lab-by-kapil.stableflea2048.chatgpt.site).
+[Open the live student portal on GitHub Pages](https://sarlayash.github.io/JIET-Universe-Jodhpur-Powered-by-Kapil/).
+
+GitHub Actions publishes the frontend from `main`. The Sites backend counts visitors and serves the daily lesson during the lab hours.
 
 ## Open the portal
 
