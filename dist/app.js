@@ -43,7 +43,7 @@ function drawHome(slot) {
         '<h1>One day.<br>One problem.<br><em>One learning.</em></h1><p class="lede">Build your problem-solving skills one day at a time. Start with a familiar situation, see the idea in action, then try it in code.</p>'+
         (name ? '<p>Welcome, '+escape(name)+'.</p>' : '')+join+'<p class="status">'+message(slot)+'</p></div>'+
         '<figure><img src="assets/hero.jpg" alt="Engineering students working together at a laptop"><figcaption>Data structures &amp; advanced coding</figcaption></figure></div></section>'+
-        '<section class="wrap section"><div class="today"><div><p class="eyebrow">Today’s problem</p><h2>'+escape(titles[slot.index])+'</h2><p class="where">Greedy Algorithms · '+fullDate.format(now())+'</p></div><a class="button secondary" href="#lesson">'+(slot.open?'View today’s lab':'View lab hours')+'</a></div>'+
+        '<section class="wrap section"><div class="today"><div><p class="eyebrow">Today’s problem</p><h2>'+escape(titles[slot.index])+'</h2><p class="where">'+slot.topic+' · '+fullDate.format(now())+'</p></div><a class="button secondary" href="#lesson">'+(slot.open?'View today’s lab':'View lab hours')+'</a></div>'+
         '<div class="grid"><article class="card"><h3>Understand the problem</h3><p>Use a campus example to see what you’re solving and why it matters.</p></article><article class="card"><h3>Follow the decisions</h3><p>Step through an example and compare three ways to solve it.</p></article><article class="card"><h3>Practise for placements</h3><p>Write code in Java, C, C++ or Python and rehearse your interview explanation.</p></article></div></section>'+
         '<aside class="wrap banner"><img src="assets/jodhpur.jpg" alt="Jodhpur rooftops at dawn with a laptop and notebook in the foreground" loading="lazy"><div><h2>Start with Greedy Algorithms</h2><p>Six sessions that show when a good choice now leads to the best result overall.</p><p><a href="#path">Explore the syllabus</a></p></div></aside>';
     document.querySelector('#join')?.addEventListener('submit', event => {
@@ -59,7 +59,7 @@ function drawHome(slot) {
 }
 
 function drawPath(slot) {
-    main.innerHTML = '<section class="wrap section">'+intro+'<h2>Greedy Algorithms</h2><p class="lede">Six sessions · Nine hours in the supplied curriculum. Each day opens one problem.</p><div class="grid">'+
+    main.innerHTML = '<section class="wrap section">'+intro+'<h2>Daily coding syllabus</h2><p class="lede">Twelve sessions, with one problem each day. Start with the six Greedy Algorithms lessons, then practise with six applied problems.</p><div class="grid">'+
         titles.map((title,i)=>'<article class="card"><p class="eyebrow">Session '+(i+1)+'</p><h3>'+escape(title)+'</h3>'+
         (i===slot.index?'<a href="#lesson">Today’s lab</a>':'')+'</article>').join('')+'</div>'+
         '<div class="card" style="margin-top:16px"><h3>When does greedy work?</h3><p>A greedy algorithm takes the best available choice according to a rule. You need to show that this choice can be part of an optimal answer. Try the rule on a small example first and look for a counterexample.</p><p>Classic problems include Activity Selection, Huffman Coding and Minimum Spanning Trees. The practical exercises cover Fractional Knapsack, Dijkstra’s Algorithm and Job Sequencing.</p></div></section>';
@@ -74,7 +74,13 @@ const patterns = [
     'Undirected links with costs, where all locations must connect and extra loops are unnecessary.',
     'A limited capacity, divisible items and a value earned per unit taken.',
     'One starting point and routes with nonnegative costs.',
-    'Unit-time jobs, rewards and deadlines, with one job allowed in each time slot.'
+    'Unit-time jobs, rewards and deadlines, with one job allowed in each time slot.',
+    'One shared hall, fixed start and end times, and equal value for every booking.',
+    'Each task takes one slot, pays a reward and has a deadline.',
+    'Cargo can be split, so compare the value gained per kilogram.',
+    'Small optimal answers can build larger ones. A biggest-first note choice can miss the minimum.',
+    'Intervals must be combined without losing any covered time. Sort and compare neighbours.',
+    'You can remove items from the top only. A tallest stack must shrink before the totals can match.'
 ];
 
 async function lessonData() {
@@ -88,7 +94,7 @@ function drawLesson(slot, payload) {
     const moves = steps.split('|');
     const frames = trace.split('|');
     const groups = ['Ordinary','Best for general input','Smartest when conditions fit'];
-    main.innerHTML = '<section class="wrap lesson-head">'+intro+'<p class="eyebrow">Greedy Algorithms · Session '+(slot.index+1)+' of '+titles.length+'</p><h1>'+escape(title)+'</h1><p class="lede">'+escape(goal)+
+    main.innerHTML = '<section class="wrap lesson-head">'+intro+'<p class="eyebrow">'+slot.topic+' · Session '+(slot.index+1)+' of '+titles.length+'</p><h1>'+escape(title)+'</h1><p class="lede">'+escape(goal)+
         '</p><p class="problem-meta"><span class="pill">'+escape(name)+'</span><span class="pill">'+fullDate.format(now())+'</span><span class="pill">'+message(slot)+'</span></p></section>'+
         '<div class="wrap lesson-grid"><div class="stack">'+card('What are we solving?',paragraph(goal)+paragraph(contract)+'<p class="tight"><strong>Sample input</strong></p><pre>'+escape(input)+'</pre><p class="tight"><strong>Expected output</strong></p><pre>'+escape(expected)+'</pre>')+
         card('Why it matters',paragraph(analogy))+card('How to solve it',paragraph(how)+'<p><strong>How to spot the pattern</strong></p>'+paragraph(patterns[slot.index])+'<ol class="simple">'+moves.map(step=>'<li>'+escape(step)+'</li>').join('')+'</ol>')+

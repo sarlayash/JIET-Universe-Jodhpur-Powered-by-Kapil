@@ -13,7 +13,7 @@ GitHub Actions publishes the frontend from `main`. The Sites backend counts visi
 
 The server starts on localhost. For student access, deploy the Node server behind your institution's HTTPS reverse proxy. Set **JIET_HOST** to the required interface, **PORT** to the app port, and **JIET_ORIGIN** to the public HTTPS origin. Keep the project directory writable and persistent for **visitors.log**. Run a single instance if using the bundled file-based visitor count.
 
-The first module uses the attachment's six Greedy Algorithms topics. Its six-day cycle starts on 6 December 2026 and repeats. The server selects one lesson each date, serves only that day's lesson when open, and uses server time for the gate. The landing page and syllabus remain available when classes are closed.
+The twelve-day cycle starts on 6 December 2026 and repeats. It includes the original six Greedy Algorithms sessions and six applied problems covering conference scheduling, freelancer deadlines, drone delivery, ATM notes, meeting-slot merging and equal stack heights. The server selects one lesson each date, serves only that day's lesson when open, and uses server time for the gate. The landing page and syllabus remain available when classes are closed.
 
 Learner names, drafts and daily completion are stored on the browser. The visitor counter counts browser identifiers registered with this server. Different browser profiles may count separately.
 

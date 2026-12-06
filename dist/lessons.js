@@ -134,5 +134,142 @@ export const lessons = [
       "✓ Slot 1: 27;✓ Slot 2: 100;Slot 3: free;× 25 and 19",
       "✓ Slot 1: 27;✓ Slot 2: 100;✓ Slot 3: 15"
     ]
+  ],
+  [
+    "Conference Hall Manager: Optimal Activity Scheduling",
+    "Book the greatest number of talks in one hall.",
+    "A college fest has one auditorium and several proposed sessions. Which bookings let the most student groups use the room?",
+    "Choose the talk that ends first, then keep choosing the earliest-ending talk that fits after it.",
+    "Show that swapping the first talk in an optimal timetable for the earliest-ending talk leaves all later talks feasible.",
+    "If one talk starts exactly when another ends, both fit. A long early-starting talk can block several shorter talks.",
+    "n followed by n start/end pairs, with 0 ≤ start < end. Print the maximum number of bookings.",
+    "6\n1 3\n2 5\n3 4\n4 7\n5 6\n6 8",
+    "4",
+    "Enumerate subsets and check compatibility · O(2ⁿ × n²) time, O(n) working space",
+    "Sort by end time and scan · O(n log n) time, O(n) storage",
+    "When already sorted by end time, scan once · O(n) time, O(1) working space",
+    "Sort proposals by end time|Start with an empty hall|Accept any proposal that starts at or after the last accepted end|Return the count",
+    "Accept 1–3.|Accept 3–4 and reject 2–5.|Accept 5–6 and reject 4–7.|Accept 6–8. Four talks fit.",
+    "Sort proposals by end time\nlastEnd ← 0; count ← 0\nFOR each (start,end):\n    IF start ≥ lastEnd:\n        count ← count + 1\n        lastEnd ← end\nRETURN count",
+    [
+      "✓ 1–3;3–4;2–5;5–6;4–7;6–8",
+      "✓ 1–3;✓ 3–4;× 2–5;5–6;4–7;6–8",
+      "✓ 1–3;✓ 3–4;✓ 5–6;× 4–7;6–8",
+      "✓ 1–3;✓ 3–4;✓ 5–6;✓ 6–8"
+    ]
+  ],
+  [
+    "Freelancer Task Scheduler: Maximizing Profit with Deadlines",
+    "Earn the most by completing one-hour tasks on time.",
+    "A student freelancer has one free hour each evening. Every client task takes one hour, pays once, and has a final day.",
+    "Consider tasks from highest to lowest reward. Put each task in the latest free slot at or before its deadline.",
+    "Explain why putting a chosen task as late as possible leaves earlier slots open for stricter deadlines.",
+    "Limit the number of slots to n. State the unit-time assumption before applying this approach.",
+    "n followed by n deadline/reward pairs. Deadlines start at day 1 and rewards are nonnegative. Print the maximum reward.",
+    "5\n2 80\n1 65\n2 50\n3 30\n1 25",
+    "175",
+    "Enumerate all task orders · O(n × n!) time, O(n) working space",
+    "Sort by reward and find free slots by scanning backward · O(n²) time, O(n) space",
+    "Use a disjoint-set structure to jump to an available slot · O(n log n) time with ranked unions and predecessor metadata, O(n) space",
+    "Sort by reward|Find the latest free slot by the deadline|Book that slot when one exists|Add up booked rewards",
+    "Book the 80-reward task in slot 2.|Book the 65-reward task in slot 1.|Skip reward 50 because both earlier slots are taken.|Book reward 30 in slot 3. Total 175.",
+    "Sort tasks by descending reward\nused ← n + 1 empty slots; total ← 0\nFOR each (deadline,reward):\n    Scan slots from min(deadline,n) down to 1\n    IF a free slot exists:\n        Mark it used and add reward\nRETURN total",
+    [
+      "Slot 1: free;✓ Slot 2: 80;Slot 3: free",
+      "✓ Slot 1: 65;✓ Slot 2: 80;Slot 3: free",
+      "✓ Slot 1: 65;✓ Slot 2: 80;× reward 50",
+      "✓ Slot 1: 65;✓ Slot 2: 80;✓ Slot 3: 30"
+    ]
+  ],
+  [
+    "Emergency Supply Drone: Maximizing Resource Value Delivery",
+    "Carry the most useful supply value within the drone’s weight limit.",
+    "A campus relief team can split sacks of grain or water reserves before loading a small drone.",
+    "Compare benefit per kilogram. Load the highest ratio first and take part of the last supply if needed.",
+    "Use an exchange argument: replacing a small amount of lower-value cargo with equal weight of higher-value cargo improves the total.",
+    "This model allows splitting supplies. It requires positive weights and nonnegative values. Test zero capacity.",
+    "n capacity followed by n weight/value pairs. Supplies are divisible. Print the maximum value to two decimal places.",
+    "3 12\n4 40\n6 48\n5 25",
+    "98.00",
+    "Re-scan remaining supplies for the highest ratio each time · O(n²) time, O(n) space",
+    "Sort by value per kilogram and fill · O(n log n) time, O(n) space",
+    "If loads arrive in descending ratio order, process once · O(n) time, O(1) working space",
+    "Compute benefit per kilogram|Sort ratios largest first|Load as much as fits from each supply|Print the total value",
+    "Take 4 kg at 10 per kg. Total 40.|Take 6 kg at 8 per kg. Total 88.|Take 2 kg at 5 per kg. Total 98.",
+    "Sort supplies by descending value / weight\nvalue ← 0\nFOR each supply:\n    take ← min(capacity, weight)\n    value ← value + take × valuePerKg\n    capacity ← capacity − take\n    IF capacity = 0: STOP\nRETURN value",
+    [
+      "✓ 4 kg of 4;6 kg;5 kg",
+      "✓ 4 kg of 4;✓ 6 kg of 6;5 kg",
+      "✓ 4 kg of 4;✓ 6 kg of 6;✓ 2 kg of 5"
+    ]
+  ],
+  [
+    "ATM Cash Dispenser Optimization: Minimum Notes for a Given Amount",
+    "Make the exact withdrawal with the fewest notes.",
+    "A campus ATM offers unusual note sizes for this exercise. You want the shortest bundle that adds up exactly to the amount requested.",
+    "Build a table from amount 0 up to the request. For each amount, try every denomination as the last note.",
+    "Explain why largest-first fails for denominations 1, 3, 4 and target 6. Two 3s beat 4 + 1 + 1.",
+    "Use an unreachable marker. Amount 0 takes zero notes. Every denomination must be positive. This exercise assumes unlimited notes.",
+    "n amount followed by n positive integer denominations. Use 0 ≤ amount ≤ 100000 and 0 ≤ n ≤ 100. Print the minimum number of notes, or -1 if exact payment is impossible.",
+    "3 6\n1 3 4",
+    "2",
+    "Try every sequence of notes up to the target · exponential time, O(amount) recursion space",
+    "Dynamic programming over amounts · O(n × amount) time, O(amount) working space",
+    "Largest-first after sorting, for a denomination system proven to be canonical · O(n log n) time, O(n) storage",
+    "Set amount zero to zero notes|Mark other amounts unreachable|Try each denomination as the last note|Print the target entry or -1",
+    "Amount 0 needs 0 notes.|Amounts 1, 2 and 3 need 1, 2 and 1 notes.|Amounts 4 and 5 need 1 and 2 notes.|Amount 6 needs just two notes, both denomination 3.",
+    "dp[0] ← 0; other entries ← ∞\nFOR value from 1 to amount:\n    FOR each note ≤ value:\n        dp[value] ← min(dp[value], 1 + dp[value − note])\nRETURN dp[amount] if reachable, else −1",
+    [
+      "✓ 0 → 0",
+      "0 → 0;✓ 1 → 1;✓ 2 → 2;✓ 3 → 1",
+      "✓ 4 → 1;✓ 5 → 2",
+      "✓ 6 → 2;3 + 3"
+    ]
+  ],
+  [
+    "Consolidating Meeting Time Slots",
+    "Combine overlapping or touching time slots.",
+    "A student council calendar has duplicate and overlapping bookings. Turn them into a shorter list that covers exactly the same times.",
+    "Sort by start time. Merge a slot with the latest consolidated slot if it touches or overlaps it.",
+    "Explain why after sorting only the last output slot can overlap the next input slot.",
+    "Use the maximum of the two end times to handle nested intervals. Decide up front whether touching endpoints merge.",
+    "n followed by n start/end pairs with start ≤ end. Merge overlaps and touching endpoints. Print the number of resulting slots, then one start/end pair per line.",
+    "5\n1 3\n2 6\n6 8\n10 12\n11 15",
+    "2\n1 8\n10 15",
+    "Repeatedly search for any overlapping pair and merge · O(n³) time, O(n) space",
+    "Sort by starting point and scan · O(n log n) time, O(n) output/storage",
+    "For already start-sorted input, stream completed slots · O(n) time, O(1) working space excluding output",
+    "Sort by start time|Keep the current merged interval|Extend it if the next slot overlaps or touches|Emit each completed interval",
+    "Start with 1–3.|Merge 2–6 to make 1–6.|Merge the touching 6–8 into 1–8.|Keep 1–8 and merge the final bookings into 10–15.",
+    "Sort intervals by start\nresult ← empty list\nFOR each (start,end):\n    IF result is empty OR start > last.end:\n        Append (start,end)\n    ELSE:\n        last.end ← max(last.end,end)\nRETURN result",
+    [
+      "✓ 1–3",
+      "✓ 1–6;6–8;10–12;11–15",
+      "✓ 1–8;10–12;11–15",
+      "✓ 1–8;✓ 10–15"
+    ]
+  ],
+  [
+    "Equal Stack Sum Game",
+    "Find the largest common height of three stacks.",
+    "Three fest teams have stacks of crates with different heights. They can remove only the top crate and want all stacks equally tall.",
+    "Add the heights. While the totals differ, remove the top crate from a tallest stack.",
+    "The tallest stack must drop before all three totals can agree. With nonnegative heights, each removal moves forward through that stack.",
+    "Read each stack top first. Empty stacks are allowed. Use a wide integer for total heights.",
+    "n1 n2 n3 followed by the heights of the three stacks, top first. Heights are nonnegative. Print the maximum common height.",
+    "5 3 4\n3 2 1 1 1\n4 3 2\n1 1 4 1",
+    "5",
+    "Compare every triple of remaining suffixes · O((n1+1)(n2+1)(n3+1)) time after computing suffix sums, O(n1+n2+n3) space",
+    "Track totals and remove the top of a tallest stack · O(n1+n2+n3) time, O(1) working space beyond input",
+    "When stack totals are already known, advance only until they match · O(r) time for r removals, O(1) working space",
+    "Find all three totals|Check whether the totals match|Remove the top of a tallest stack when they differ|Return the common total",
+    "The stacks start at totals 8, 9 and 7.|Remove top 4 from stack 2. Totals are 8, 5 and 7.|Remove top 3 from stack 1. Totals are 5, 5 and 7.|Remove two top crates of height 1 from stack 3. All totals are 5.",
+    "total ← sum of each stack; top ← [0,0,0]\nWHILE the totals differ:\n    i ← a stack with maximal total\n    total[i] ← total[i] − stack[i][top[i]]\n    top[i] ← top[i] + 1\nRETURN total[0]",
+    [
+      "Stack 1: 8;✓ Stack 2: 9;Stack 3: 7",
+      "✓ Stack 1: 8;Stack 2: 5;Stack 3: 7",
+      "Stack 1: 5;Stack 2: 5;✓ Stack 3: 7",
+      "✓ Stack 1: 5;✓ Stack 2: 5;✓ Stack 3: 5"
+    ]
   ]
 ];
