@@ -313,6 +313,7 @@ const patterns = [
 
 function drawLesson(slot, payload) {
     const [title,goal,analogy,how,interview,tips,contract,input,expected,ordinary,best,smart,steps,trace,pseudocode,visuals] = payload.lesson;
+    const cases = payload.practiceCases || [];
     const moves = steps.split('|');
     const frames = trace.split('|');
     const groups = ['Ordinary','Best for general input','Smartest when conditions fit'];
@@ -322,6 +323,7 @@ function drawLesson(slot, payload) {
         '<div class="wrap lesson-grid"><div class="stack">'+card('What are we solving?',paragraph(goal)+paragraph(contract)+'<p class="tight"><strong>Sample input</strong></p><pre>'+escape(input)+'</pre><p class="tight"><strong>Expected output</strong></p><pre>'+escape(expected)+'</pre>')+
         card('Why it matters',paragraph(analogy))+card('How to solve it',paragraph(how)+'<p><strong>How to spot the pattern</strong></p>'+paragraph(patterns[slot.index])+'<ol class="simple">'+moves.map(step=>'<li>'+escape(step)+'</li>').join('')+'</ol>')+
         card('Placement readiness',paragraph(interview)+'<p><strong>Practise saying it aloud.</strong> State the choice rule, show why it works, and give the time and space costs.</p>')+interviewCards(slot.index)+
+        card('Hidden-style practice cases',practiceCaseList(cases))+
         card('Best practices and tips',paragraph(tips)+'<p>Try a tiny input by hand before coding. Use descriptive names and test the boundaries in the input contract.</p>')+'</div>'+
         '<div class="stack">'+card('Walk through the sample','<div class="stepper" aria-label="Walkthrough steps">'+frames.map((_,i)=>'<button type="button" class="secondary" data-step="'+i+'">'+(i+1)+'</button>').join('')+'</div><div class="trace" aria-live="polite"></div>')+
         card('Flowchart','<ol class="flow">'+['Start',...moves,'End'].map(step=>'<li>'+escape(step)+'</li>').join('')+'</ol>')+
@@ -347,11 +349,20 @@ function drawLesson(slot, payload) {
     frame(0);
     const select = document.querySelector('#lang');
     const editor = document.querySelector('#editor');
+    const stdin = document.querySelector('#stdin');
     const output = document.querySelector('#output');
     const run = document.querySelector('#run');
+    for (const button of main.querySelectorAll('[data-case-input]')) {
+        button.onclick=()=>{
+            const [label,testInput]=cases[Number(button.dataset.caseInput)];
+            stdin.value=testInput;
+            document.querySelector('#loaded-case').textContent='Loaded into the editor: '+label+'.';
+            stdin.focus();
+        };
+    }
     const draft = ()=>'jiet.draft.'+('google.'+(googleUser?.uid||offlineUid)+'.')+slot.index+'.'+select.value;
     function restoreDraft() {
-        editor.value = read(draft()) ?? ({Python:'# Write your solution here.\n',Java:'public class Main {\n    public static void main(String[] args) {\n    }\n}\n',C:'#include <stdio.h>\nint main(void) {\n    return 0;\n}\n','C++':'#include <iostream>\nint main() {\n    return 0;\n}\n'}[select.value]);
+    editor.value = read(draft()) ?? ({Python:'# Write your solution here.\n',Java:'import java.io.*;\nimport java.util.*;\n\npublic class Solution {\n    public static void main(String[] args) throws IOException {\n        BufferedReader br = new BufferedReader(new InputStreamReader(System.in));\n    }\n}\n',C:'#include <stdio.h>\nint main(void) {\n    return 0;\n}\n','C++':'#include <iostream>\nint main() {\n    return 0;\n}\n'}[select.value]);
     }
     select.value = languages.includes(read('jiet.lang')) ? read('jiet.lang') : 'Python';
     restoreDraft();
@@ -374,7 +385,7 @@ function drawLesson(slot, payload) {
         const url = URL.createObjectURL(new Blob([editor.value],{type:'text/plain'}));
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'Main.'+extension[select.value];
+        a.download = (select.value === 'Java' ? 'Solution' : 'Main')+'.'+extension[select.value];
         a.click();
         setTimeout(()=>URL.revokeObjectURL(url),1000);
     };
@@ -733,6 +744,15 @@ function interviewCards(index) {
         '<p><strong>Relevance to placements</strong> State your rule, explain why it works, test an edge case, then give time and space complexity.</p>')+
         card('HackerRank-style submission','<p>Read from standard input and print only the result in the format shown. If the test provides a starter function, keep its signature and adapt the logic to it.</p><p><strong>Hidden-case practice</strong></p>'+paragraph(judgeCases[index]));
 }
+function practiceCaseList(cases) {
+    if (!cases.length) return '<p>Open this session online to load its practice cases. Save the lesson again to keep them offline.</p>';
+    return '<p>Try these edge cases in your editor before you submit to a judge.</p>'+
+        cases.map(([title,input,expected,why],i)=>'<details class="practice-case"><summary>'+escape(title)+'</summary>'+
+            '<p>'+escape(why)+'</p><div class="practice-io"><div><strong>Input</strong><pre>'+escape(input)+'</pre></div>'+
+            '<div><strong>Expected output</strong><pre>'+escape(expected)+'</pre></div></div>'+
+            '<button type="button" class="secondary" data-case-input="'+i+'">Load input in editor</button></details>').join('')+
+        '<p class="status where" id="loaded-case" role="status"></p>';
+}
 
 function showGoogleGate(title) {
     main.innerHTML='<section class="wrap section simple">'+intro+'<h2>'+title+'</h2><p>'+escape(profileError || (authenticating?'Checking your Google account…':'Use your Google account to continue.'))+'</p>'+
@@ -786,3 +806,4 @@ setInterval(()=>{
 },60000);
 addEventListener('hashchange',()=>{render();scrollTo(0,0);});
 document.addEventListener('visibilitychange',()=>{if (!document.hidden) tick();});
+
