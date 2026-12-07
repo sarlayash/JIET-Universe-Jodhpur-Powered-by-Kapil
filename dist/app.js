@@ -315,10 +315,15 @@ function drawHome() {
         '<section class="wrap section"><div class="today"><div><p class="eyebrow">Twelve sessions</p><h2>Start anywhere</h2><p class="where">Google sign-in opens every session, any time.</p></div><a class="button secondary" href="#path">View syllabus</a></div>'+
         '<div class="grid"><article class="card"><h3>Understand the problem</h3><p>Use campus examples to see what you’re solving and why it matters.</p></article><article class="card"><h3>Follow the decisions</h3><p>Step through an example and compare three ways to solve it.</p></article><article class="card"><h3>Practise for placements</h3><p>Write code in Java, C, C++ or Python and rehearse your interview explanation.</p></article></div></section>'+
         '<aside class="wrap banner"><img src="assets/jodhpur.jpg" alt="Jodhpur rooftops at dawn with a laptop and notebook in the foreground" loading="lazy"><div><h2>Start with Greedy Algorithms</h2><p>See when a good choice now leads to the best result overall.</p><p><a href="#path">Explore the syllabus</a></p></div></aside>'+
-        '<section class="wrap section comments-section"><h2>Today’s learner comments</h2><p class="where">Up to five comments shared anonymously by learners.</p><div id="daily-comments" aria-live="polite">Loading comments…</div></section>';
+        '<section class="wrap section">'+(profile?'<div id="learner-notifications" class="card"><h2>Notifications</h2><p>Loading your reminders…</p></div>':'')+'</section><section class="wrap section comments-section"><h2>Today’s learner comments</h2><p class="where">Up to five comments shared anonymously by learners.</p><div id="daily-comments" aria-live="polite">Loading comments…</div></section>';
     bindGoogle();
     showDailyComments();
+    if (profile) showNotifications();
     bindInstall();
+}
+function showNotifications(){
+    const box=document.querySelector('#learner-notifications'); if(!box||!googleUser)return;
+    apiData('/api/notifications').then(data=>{const list=data.notifications||[];box.innerHTML='<h2>Notifications</h2>'+(data.portalOpen?'':'<p class="pill">Learner portal closed · opens 8:00 AM IST</p>')+(list.length?'<ul>'+list.map(item=>'<li><strong>'+escape(item.title)+'</strong><br>'+escape(item.body)+'</li>').join('')+'</ul>':'<p class="where">You are all caught up.</p>');}).catch(()=>{box.innerHTML='<h2>Notifications</h2><p class="where">Reminders are temporarily unavailable.</p>';});
 }
 function drawPath() {
     main.innerHTML = '<section class="wrap section">'+intro+'<h2>Coding syllabus</h2><p class="lede">All twelve sessions are available at any time. Start with any problem and return whenever you like.</p>'+
@@ -497,7 +502,7 @@ function drawAdmin() {
     }
     main.innerHTML='<section class="wrap section" id="admin-panel">'+intro+'<h2>Admin dashboard</h2>'+
         '<p class="where">Learner activity refreshes every 10 seconds while this dashboard is open.</p><div id="admin-stats" class="reward-summary card"></div>'+
-        '<div class="toolbar admin-tools"><label for="admin-filter">Find learners</label><input id="admin-filter" type="search" placeholder="Name or email" maxlength="160">'+
+        '<section class="card admin-notify"><h3>Send learner reminder</h3><p class="where">Send an in-app notification and, when an email webhook is configured, an email.</p><div class="toolbar"><input id="notify-title" placeholder="Reminder title" maxlength="120"><input id="notify-body" placeholder="Pending task reminder" maxlength="500"><select id="notify-target"><option value="">All active learners</option></select><button id="send-notify">Send reminder</button></div></section><div class="toolbar admin-tools"><label for="admin-filter">Find learners</label><input id="admin-filter" type="search" placeholder="Name or email" maxlength="160">'+
         '<button class="secondary" id="admin-refresh">Refresh</button><button id="learners-csv">Download learners CSV</button><button class="secondary" id="sessions-csv">Download session CSV</button></div>'+
         '<p id="admin-status" role="status"></p><div class="card"><h3>Learner accounts</h3><div class="table-scroll"><table><thead><tr><th scope="col">Learner</th><th scope="col">First sign-in</th><th scope="col">Last activity</th><th scope="col">Completion and XP</th><th scope="col">Access</th></tr></thead><tbody id="admin-rows"></tbody></table></div>'+
         '<div class="toolbar admin-tools"><button class="secondary" id="admin-prev">Previous</button><span id="admin-page"></span><button class="secondary" id="admin-next">Next</button></div></div>'+
@@ -522,6 +527,7 @@ function drawAdmin() {
             const current=await apiData(reportUrl(filter.value,offset));
             if (!panel.isConnected || request!==sequence) return;
             report=current;
+            const target=find('notify-target'); if(target && target.options.length===1) report.learners.forEach(row=>{const option=document.createElement('option');option.value=row.uid;option.textContent=row.name+' · '+row.email;target.append(option);});
             if (offset>0 && offset>=report.matching) {offset=Math.floor(Math.max(report.matching-1,0)/50)*50;return refresh(quiet);}
             find('admin-stats').innerHTML=breakouts(report).map(([label,count])=>'<div><strong>'+reportNumber.format(count)+'</strong><span>'+label+'</span></div>').join('');
             find('admin-rows').innerHTML=report.learners.length?report.learners.map((row,i)=>
@@ -556,6 +562,7 @@ function drawAdmin() {
     find('admin-prev').onclick=()=>{offset=Math.max(0,offset-50);refresh();};
     find('admin-next').onclick=()=>{offset+=50;refresh();};
     find('admin-refresh').onclick=()=>refresh();
+    find('send-notify').onclick=async()=>{const button=find('send-notify');button.disabled=true;try{const result=await apiData('/api/admin/notify',postJson({title:find('notify-title').value,body:find('notify-body').value,uid:find('notify-target').value}));status.textContent='Reminder sent to '+result.sent+' learner(s).';find('notify-title').value='';find('notify-body').value='';}catch(error){status.textContent=error.message;}finally{button.disabled=false;}};
     find('learners-csv').onclick=async event=>{
         const button=event.currentTarget,query=filter.value;
         button.disabled=true;

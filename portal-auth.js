@@ -61,10 +61,32 @@ async function verifiedLearner(request) {
 }
 
 const adminAllowed=(env,user)=>String(env.JIET_ADMIN_EMAILS||'').toLowerCase().split(',').some(email=>email.trim()===user.email);
-async function learnerProfile(db,user,now,recordSignIn) {
+const istHour=now=>Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'numeric',hourCycle:'h23'}).format(new Date(now)));
+const learnerWindowOpen=now=>{const hour=istHour(now);return hour>=8&&hour<20;};
+async function ensureNoticeTables(db) {
+    await db.batch([
+        db.prepare('CREATE TABLE IF NOT EXISTS portal_notifications (id INTEGER PRIMARY KEY, uid TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL, read_at INTEGER)'),
+        db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS portal_notifications_once ON portal_notifications(uid,kind)')
+    ]);
+}
+async function queueNotice(db,env,uid,kind,title,body,email,now) {
+    await ensureNoticeTables(db);
+    await db.prepare('INSERT INTO portal_notifications (uid,kind,title,body,created_at) VALUES (?,?,?,?,?)').bind(uid,kind,title,body,now).run();
+    if (env.JIET_EMAIL_WEBHOOK) {
+        try { await fetch(env.JIET_EMAIL_WEBHOOK,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:email,subject:title,text:body})}); } catch {}
+    }
+}
+async function dbNoticeOnce(db,env,user,kind,title,body,now) {
+    const existing=await db.prepare('SELECT id FROM portal_notifications WHERE uid=? AND kind=?').bind(user.uid,kind).first();
+    if (!existing) await queueNotice(db,env,user.uid,kind,title,body,user.email,now);
+}
+async function learnerProfile(db,user,now,recordSignIn,env={}) {
     if (recordSignIn) {
+        await ensureNoticeTables(db);
+        const existing=await db.prepare('SELECT uid FROM portal_learners WHERE uid=?').bind(user.uid).first();
         await db.prepare('INSERT INTO portal_learners (uid,name,email,joined_at,last_seen) VALUES (?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET name=excluded.name,email=excluded.email,last_seen=excluded.last_seen')
             .bind(user.uid,user.name,user.email,now,now).run();
+        if (!existing) await queueNotice(db,env,user.uid,'welcome','Welcome to JIET Code Lab','Welcome to JIET Code Lab. Start with your notes, then complete today’s learning checklist.',user.email,now);
     }
     return db.prepare('SELECT locked,award_name,linkedin,hackerrank FROM portal_learners WHERE uid=?').bind(user.uid).first();
 }
@@ -106,6 +128,18 @@ async function learnerProgress(db,uid) {
 async function adminPortal(request,env,user,url,now) {
     if (!adminAllowed(env,user)) return json({error:'This Google account does not have admin access.'},403);
     const db=env.DB;
+    if (request.method==='POST' && url.pathname==='/api/admin/notify') {
+        let body; try {body=JSON.parse(await request.text());} catch {return json({error:'Invalid notification.'},400);}
+        const title=typeof body?.title==='string'?body.title.trim().slice(0,120):'';
+        const message=typeof body?.body==='string'?body.body.trim().slice(0,500):'';
+        const uid=typeof body?.uid==='string'?body.uid:'';
+        if (!title || !message) return json({error:'Title and message are required.'},400);
+        const target=uid?await db.prepare('SELECT uid,email FROM portal_learners WHERE uid=? AND locked=0').bind(uid).first():null;
+        if (uid && !target) return json({error:'Active learner not found.'},404);
+        if (target) await queueNotice(db,env,target.uid,'admin',title,message,target.email,now);
+        else {const {results}=await db.prepare('SELECT uid,email FROM portal_learners WHERE locked=0').all();for (const row of results) await queueNotice(db,env,row.uid,'admin',title,message,row.email,now);}
+        return json({sent:target?1:'all'});
+    }
     if (request.method==='POST' && url.pathname==='/api/admin/account') {
         let action;
         try {action=JSON.parse(await request.text());} catch {return json({error:'Invalid account update.'},400);}
@@ -149,14 +183,25 @@ async function accountPortal(request,env,url,now) {
     if (!user) return json({error:'Sign in with Google to continue.'},401);
     const path=url.pathname;
     const record=path==='/api/profile' && request.method==='GET';
-    const profile=await learnerProfile(env.DB,user,now,record);
+    const profile=await learnerProfile(env.DB,user,now,record,env);
     if (!profile) return json({error:'Open the portal to finish Google sign-in.'},409);
-    if (profile.locked) return json({error:'Your learner account is locked. Contact the JIET Code Lab administrator.',locked:true},403);
-    if (record) return json({name:user.name,photo:user.photo,admin:adminAllowed(env,user),progress:await learnerProgress(env.DB,user.uid),
+    const isAdmin=adminAllowed(env,user);
+    if (profile.locked && !isAdmin) return json({error:'Your learner account is locked. Contact the JIET Code Lab administrator.',locked:true},403);
+    if (!isAdmin && !learnerWindowOpen(now)) return json({error:'The learner portal is open from 8:00 AM to 8:00 PM IST. Please return during opening hours.',portalClosed:true,opensAt:'08:00 IST',closesAt:'20:00 IST'},403);
+    if (record) return json({name:user.name,photo:user.photo,admin:isAdmin,progress:await learnerProgress(env.DB,user.uid),
         awards:await awardStats(env.DB,user.uid),student:{awardName:profile.award_name||'',linkedin:profile.linkedin||'',hackerrank:profile.hackerrank||''}});
     await env.DB.prepare('UPDATE portal_learners SET last_seen=? WHERE uid=? AND last_seen<?')
         .bind(now,user.uid,now-60000).run();
     if (path.startsWith('/api/admin/')) return adminPortal(request,env,user,url,now);
+    if (path==='/api/notifications' && request.method==='GET') {
+        await ensureNoticeTables(env.DB);
+        const date=istDate(new Date(now)).date;
+        const progress=await learnerProgress(env.DB,user.uid);
+        const pending=Math.max(0,titles.length-progress.length);
+        if (pending>0) await dbNoticeOnce(env.DB,env,user,'daily-'+date,'Daily learning reminder','You have '+pending+' pending session'+(pending===1?'':'s')+'. Complete your notes, problems, wheel and feedback today.',now);
+        const {results}=await env.DB.prepare('SELECT id,kind,title,body,created_at,read_at FROM portal_notifications WHERE uid=? ORDER BY created_at DESC LIMIT 20').bind(user.uid).all();
+        return json({notifications:results,portalOpen:learnerWindowOpen(now),now});
+    }
     if (path==='/api/profile' && request.method==='POST') return saveLearnerProfile(request,env.DB,user.uid);
     if (path==='/api/quiz') return quizPortal(request,env.DB,user,url,now);
     if (request.method==='POST' && path==='/api/progress') {
@@ -174,11 +219,12 @@ async function accountPortal(request,env,url,now) {
         const input=url.searchParams.get('session');
         const index=input===null?null:Number(input);
         if (input==='' || !isSession(index)) return json({error:'Session not found.'},404);
-        return json({topic:topics[index],lesson:lessons[index],
+        return json({topic:topics[index],lesson:lessons[index],practiceCases:judgeCasesByLesson[index],
             code:Object.fromEntries(Object.entries(solutions).map(([language,programs])=>[language,programs[index]]))});
     }
     if (request.method==='POST' && path==='/api/run') return runCode(request,env,user.uid);
     return json({error:'Page not found.'},404);
 }
 const isSession=index=>Number.isInteger(index)&&index>=0&&index<titles.length;
+
 

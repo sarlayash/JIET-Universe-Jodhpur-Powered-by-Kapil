@@ -140,7 +140,7 @@ const portal = {
             let user;
             try {user=await verifiedLearner(request);} catch {return json({error:'Sign-in verification is temporarily unavailable.'},503);}
             if (!user) return json({error:'Sign in with Google to send feedback.'},401);
-            const profile=await learnerProfile(env.DB,user,now.getTime(),false);
+            const profile=await learnerProfile(env.DB,user,now.getTime(),false,env);
             if (!profile || profile.locked) return json({error:'An active learner account is required.'},403);
             const anonymousId=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(day+':'+user.uid))),byte=>byte.toString(16).padStart(2,'0')).join('');
             if (!request.headers.get('Content-Type')?.startsWith('application/json')) return json({error:'Expected JSON input.'},415);
@@ -163,7 +163,7 @@ const portal = {
             const provider=runnerProvider(env);
             return json({now:now.getTime(),visitors,runner:Boolean(provider),runnerProvider:provider});
         }
-        if (['/api/profile','/api/lesson','/api/run','/api/progress','/api/quiz'].includes(path) || path.startsWith('/api/admin/'))
+        if (['/api/profile','/api/lesson','/api/run','/api/progress','/api/quiz','/api/notifications'].includes(path) || path.startsWith('/api/admin/'))
             return accountPortal(request,env,url,now.getTime());
         if (request.method==='GET' && Object.hasOwn(assets,path)) {
             const asset=assets[path];
@@ -173,6 +173,16 @@ const portal = {
         return json({error:'Page not found.'},404);
     }
 };
+async function dailyReminderJob(env) {
+    if (!env.DB) return;
+    const now=Date.now(), day=istDate(new Date(now)).date;
+    if (!learnerWindowOpen(now)) return;
+    const {results}=await env.DB.prepare('SELECT l.uid,l.email,COUNT(c.session) AS completed FROM portal_learners l LEFT JOIN portal_completions c ON c.uid=l.uid WHERE l.locked=0 GROUP BY l.uid,l.email').all();
+    for (const row of results) {
+        const pending=Math.max(0,titles.length-Number(row.completed||0));
+        if (pending>0) await dbNoticeOnce(env.DB,env,{uid:row.uid,email:row.email},'daily-'+day,'Daily learning reminder','You have '+pending+' pending session'+(pending===1?'':'s')+'. Complete your notes, problems, wheel and feedback today.',now);
+    }
+}
 export default {
     async fetch(request,env) {
         const allowed = request.headers.get('Origin') === pagesOrigin && new URL(request.url).pathname.startsWith('/api/');
@@ -190,6 +200,8 @@ export default {
         }
         if (allowed) for (const [key,value] of Object.entries(cors)) response.headers.set(key,value);
         return response;
-    }
+    },
+    async scheduled(event,env,ctx) { ctx.waitUntil(dailyReminderJob(env)); }
 };
+
 
