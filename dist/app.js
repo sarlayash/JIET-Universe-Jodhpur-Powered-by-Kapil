@@ -12,7 +12,7 @@ let serverOffset = 0, runner = false, runnerName = '';
 let name = '';
 let activeKey = '', renderVersion = 0;
 const now = () => new Date(Date.now()+serverOffset);
-const route = () => /^#lesson(?:\/\d+)?$/.test(location.hash) || /^#quiz\/(?:pre|post)\/\d+$/.test(location.hash) || ['#path','#rewards','#admin','#profile','#wheel'].includes(location.hash) ? location.hash : '#home';
+const route = () => /^#lesson(?:\/\d+)?$/.test(location.hash) || /^#quiz\/(?:pre|post)\/\d+$/.test(location.hash) || ['#path','#rewards','#admin','#profile','#wheel','#notifications'].includes(location.hash) ? location.hash : '#home';
 
 
 const googlePortal = 'https://sarlayash.github.io/JIET-Universe-Jodhpur-Powered-by-Kapil/';
@@ -284,7 +284,7 @@ const capstones = [
     {project:'Consolidating Meeting Time Slots',pattern:'Interval merging',objective:'Produce a clean calendar with overlapping slots consolidated.',contract:'Start/end pairs. Touching intervals are merged.',evidence:'Show the merged timeline and test empty, nested, touching, unsorted and disjoint slots.'},
     {project:'Equal Stack Sum Game',pattern:'Greedy tallest-stack reduction',objective:'Make three stacks equal by removing from the top.',contract:'Three stacks of positive heights. Return the greatest equal sum.',evidence:'Show each reduction and test already-equal, one empty stack, repeated heights, ties and long stacks.'}
 ];
-const handbookLinks = '<div class="handbook-links"><a class="button secondary" href="handbooks/README.md" download>Download activity handbook</a><a class="button secondary" href="handbooks/README.md" download>Download capstone handbook</a></div>';
+const handbookLinks = '<div class="handbook-links"><a class="button secondary" href="handbooks/Greedy_Activity_Selection_Handbook.pdf" download>Download activity handbook</a><a class="button secondary" href="handbooks/Greedy_Placement_Capstone_Handbook.pdf" download>Download capstone handbook</a></div>';
 const handbookPanel = '<section class="report-panel handbook-panel"><div class="panel-heading"><div><p class="eyebrow">Imported learning evidence</p><h3>Greedy Algorithms command centre</h3></div><span class="report-chip">PDF handbooks integrated</span></div><div class="kpi-row"><div class="kpi"><strong>SCAN</strong><span>Sort · Compare · Accept · Next</span></div><div class="kpi"><strong>10</strong><span>Placement capstones</span></div><div class="kpi"><strong>100</strong><span>Marks per capstone</span></div><div class="kpi"><strong>6</strong><span>Activity edge cases</span></div></div><div class="handbook-grid"><article><p class="eyebrow">Activity Selection Handbook</p><h4>Seven decisions, one strategy</h4><p>Maximise compatible activities by sorting on finish time, accepting when <code>start ≥ lastEnd</code>, and updating the resource only after acceptance.</p><div class="scan-strip"><span>1 Objective</span><span>2 Sort</span><span>3 Compare</span><span>4 Accept</span><span>5 Update</span></div><p class="where">Includes the A → C → D → F dry run, exchange argument, common traps, Java revision poster and six practice cases.</p></article><article><p class="eyebrow">Placement Capstone Handbook</p><h4>From pattern to portfolio evidence</h4><p>Ten realistic projects cover activity selection, interval partitioning, deadlines, fractional knapsack, MST, shortest paths, Huffman, optimal merge, two pointers and interval covering.</p><div class="capstone-mini-list">'+capstones.slice(0,5).map((item,i)=>'<span><b>'+String(i+1).padStart(2,'0')+'</b>'+escape(item.project)+'</span>').join('')+'</div><p class="where">Every brief includes an input/output contract, acceptance tests, AI mentor prompts and viva questions.</p></article></div>'+handbookLinks+'</section>';
 
 async function sync() {
@@ -307,6 +307,21 @@ document.querySelector('#visitors').textContent = recentVisits+' visits on this 
 
 function bindGoogle() {
     document.querySelector('#google-action')?.addEventListener('click',event=>useGoogle(event.currentTarget));
+}
+function refreshHeader() {
+    const count=document.querySelector('#notification-count'), avatar=document.querySelector('#header-avatar'), label=document.querySelector('#header-profile-name'), logout=document.querySelector('#header-logout');
+    if (!count||!avatar||!label||!logout) return;
+    const signed=Boolean(profile&&googleUser);
+    label.textContent=signed?(profile.name||'Learner'):'Profile';
+    logout.hidden=!signed;logout.onclick=()=>useGoogle(logout);
+    avatar.innerHTML=signed&&profile.photo?'<img src="'+escape(profile.photo)+'" alt="" referrerpolicy="no-referrer">':'◎';
+    if (!signed) {count.hidden=true;return;}
+    apiData('/api/notifications').then(data=>{const unread=(data.notifications||[]).filter(item=>!item.read_at).length;count.textContent=unread;count.hidden=!unread;}).catch(()=>{count.hidden=true;});
+}
+function drawNotifications() {
+    if (!profile) {showGoogleGate('Notifications sign-in');return;}
+    main.innerHTML='<section class="wrap section inbox-page">'+intro+'<div class="inbox-heading"><div><p class="eyebrow">Inbox</p><h2>Notifications</h2><p class="lede">Welcome notes, appreciation, reminders and custom messages in one place.</p></div><a class="button secondary" href="#profile">Open profile</a></div><div id="notification-inbox" class="mail-list"><p>Loading messages…</p></div></section>';
+    apiData('/api/notifications').then(data=>{const list=data.notifications||[],box=document.querySelector('#notification-inbox');box.innerHTML=list.length?list.map(item=>'<article class="mail-row '+(item.read_at?'read':'unread')+'"><div class="mail-avatar">'+(item.kind==='welcome'?'✦':item.kind==='appreciation'?'♥':item.kind==='reminder'?'⏰':'✉')+'</div><div class="mail-copy"><div class="mail-meta"><strong>'+escape(item.title)+'</strong><time>'+new Date(item.created_at).toLocaleDateString('en-IN')+'</time></div><p>'+escape(item.body)+'</p><span class="mail-tag">'+escape(item.kind)+'</span></div></article>').join(''):'<div class="empty-inbox"><strong>You’re all caught up.</strong><p>No new messages yet.</p></div>';refreshHeader();}).catch(()=>{document.querySelector('#notification-inbox').innerHTML='<p class="where">Notifications are temporarily unavailable.</p>';});
 }
 function drawHome() {
     main.innerHTML = '<section class="hero"><div class="wrap hero-grid"><div>'+intro+
@@ -504,7 +519,7 @@ function drawAdmin() {
     }
     main.innerHTML='<section class="wrap section" id="admin-panel">'+intro+'<h2>Admin dashboard</h2>'+
         '<p class="where">Learner activity refreshes every 10 seconds while this dashboard is open.</p><div id="admin-stats" class="reward-summary card"></div>'+
-        '<section class="card admin-notify"><h3>Send learner reminder</h3><p class="where">Send an in-app notification and, when an email webhook is configured, an email.</p><div class="toolbar"><input id="notify-title" placeholder="Reminder title" maxlength="120"><input id="notify-body" placeholder="Pending task reminder" maxlength="500"><select id="notify-target"><option value="">All active learners</option></select><button id="send-notify">Send reminder</button></div></section><div class="toolbar admin-tools"><label for="admin-filter">Find learners</label><input id="admin-filter" type="search" placeholder="Name or email" maxlength="160">'+
+        '<section class="card admin-notify"><h3>Send learner message</h3><p class="where">Choose a canned email/in-app template or write a custom message. Email delivery uses the configured webhook.</p><div class="toolbar"><select id="notify-template"><option value="reminder">Task reminder</option><option value="welcome">Welcome</option><option value="appreciation">Appreciation</option><option value="custom">Custom</option></select><input id="notify-title" placeholder="Subject / notification title" maxlength="120"><input id="notify-body" placeholder="Message body" maxlength="500"><select id="notify-target"><option value="">All active learners</option></select><button id="send-notify">Send message</button></div></section><div class="toolbar admin-tools"><label for="admin-filter">Find learners</label><input id="admin-filter" type="search" placeholder="Name or email" maxlength="160">'+
         '<button class="secondary" id="admin-refresh">Refresh</button><button id="learners-csv">Download learners CSV</button><button class="secondary" id="sessions-csv">Download session CSV</button></div>'+
         '<p id="admin-status" role="status"></p><div class="card"><h3>Learner accounts</h3><div class="table-scroll"><table><thead><tr><th scope="col">Learner</th><th scope="col">First sign-in</th><th scope="col">Last activity</th><th scope="col">Completion and XP</th><th scope="col">Access</th></tr></thead><tbody id="admin-rows"></tbody></table></div>'+
         '<div class="toolbar admin-tools"><button class="secondary" id="admin-prev">Previous</button><span id="admin-page"></span><button class="secondary" id="admin-next">Next</button></div></div>'+
@@ -564,7 +579,7 @@ function drawAdmin() {
     find('admin-prev').onclick=()=>{offset=Math.max(0,offset-50);refresh();};
     find('admin-next').onclick=()=>{offset+=50;refresh();};
     find('admin-refresh').onclick=()=>refresh();
-    find('send-notify').onclick=async()=>{const button=find('send-notify');button.disabled=true;try{const result=await apiData('/api/admin/notify',postJson({title:find('notify-title').value,body:find('notify-body').value,uid:find('notify-target').value}));status.textContent='Reminder sent to '+result.sent+' learner(s).';find('notify-title').value='';find('notify-body').value='';}catch(error){status.textContent=error.message;}finally{button.disabled=false;}};
+    find('send-notify').onclick=async()=>{const button=find('send-notify');button.disabled=true;try{const result=await apiData('/api/admin/notify',postJson({template:find('notify-template').value,title:find('notify-title').value,body:find('notify-body').value,uid:find('notify-target').value}));status.textContent=(result.template||'custom')+' message sent to '+result.sent+' learner(s).';find('notify-title').value='';find('notify-body').value='';}catch(error){status.textContent=error.message;}finally{button.disabled=false;}};
     find('learners-csv').onclick=async event=>{
         const button=event.currentTarget,query=filter.value;
         button.disabled=true;
@@ -832,11 +847,13 @@ async function render() {
     const navRoute=current.startsWith('#lesson')?'#path':current;
     document.querySelectorAll('nav a').forEach(a=>a.hash===navRoute ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current'));
     document.querySelector('#admin-link').hidden=!profile?.admin;
+    refreshHeader();
     if (current==='#home') { drawHome(); return; }
     if (current==='#path') { drawPath(); return; }
     if (!profile) {showGoogleGate(current==='#admin'?'Admin sign-in':'Sign in with Google');return;}
     if (current==='#rewards') {drawRewards();return;}
     if (current==='#profile') {drawProfile();return;}
+    if (current==='#notifications') {drawNotifications();return;}
     if (current==='#wheel') {drawQuiz('daily');return;}
     if (current.startsWith('#quiz/')) {
         const [,kind,session]=current.split('/');const index=Number(session)-1;
