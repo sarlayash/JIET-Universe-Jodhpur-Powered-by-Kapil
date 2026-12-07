@@ -517,7 +517,7 @@ function drawAdmin() {
         '<button class="secondary" id="admin-refresh">Refresh</button><button id="learners-csv">Download learners CSV</button><button class="secondary" id="sessions-csv">Download session CSV</button></div>'+
         '<p id="admin-status" role="status"></p><div class="card"><h3>Learner accounts</h3><div class="table-scroll"><table><thead><tr><th scope="col">Learner</th><th scope="col">First sign-in</th><th scope="col">Last activity</th><th scope="col">Completion and XP</th><th scope="col">Access</th></tr></thead><tbody id="admin-rows"></tbody></table></div>'+
         '<div class="toolbar admin-tools"><button class="secondary" id="admin-prev">Previous</button><span id="admin-page"></span><button class="secondary" id="admin-next">Next</button></div></div>'+
-        '<div class="grid admin-details"><section class="card"><h3>Session completions</h3><ol id="admin-sessions"></ol></section>'+
+        '<div class="grid admin-details"><section class="card"><h3>Session completions</h3><ol id="admin-sessions"></ol></section><section class="card"><h3>Assessment activity</h3><div id="admin-assessment-summary"></div></section>'+
         '<section class="card"><h3>Today’s feedback</h3><div id="admin-feedback"></div></section>'+
         '<section class="card"><h3>Recent account changes</h3><ul id="admin-audit"></ul></section></div></section>';
     const panel=document.querySelector('#admin-panel');
@@ -544,13 +544,15 @@ function drawAdmin() {
             find('admin-rows').innerHTML=report.learners.length?report.learners.map((row,i)=>
                 '<tr><td><strong>'+escape(row.name)+'</strong><br>'+escape(row.email)+'</td><td>'+reportDate.format(row.joined_at)+'</td><td>'+reportDate.format(row.last_seen)+'</td>'+
                 '<td>'+row.completed+' / '+titles.length+' · '+(row.completed*100+row.quiz_xp)+' XP'+(row.completed?'<details><summary>Completed sessions</summary><ul>'+
-                validSessions(row.sessions).map(index=>'<li>'+escape(titles[index])+'</li>').join('')+'</ul></details>':'')+'</td>'+
+                validSessions(row.sessions).map(index=>'<li>'+escape(titles[index])+'</li>').join('')+'</ul></details>':'')+'<details><summary>Assessments &amp; wheel</summary><ul><li>Pre: '+(row.pre_count||0)+' taken · avg '+(row.pre_avg??0)+'/25 · best '+(row.pre_best??'—')+'/25</li><li>Post: '+(row.post_count||0)+' taken · avg '+(row.post_avg??0)+'/25 · best '+(row.post_best??'—')+'/25</li><li>Wheel: '+(row.wheel_count||0)+' spins · avg '+(row.wheel_avg??0)+'/5 · best '+(row.wheel_best??'—')+'/5</li></ul></details></td>'+ 
                 '<td><span class="pill">'+(row.locked?'Locked':'Active')+'</span> <button class="secondary" data-account="'+i+'">'+(row.locked?'Unlock':'Lock')+'</button></td></tr>'
             ).join(''):'<tr><td colspan="5">No learner accounts match.</td></tr>';
             find('admin-page').textContent=report.matching ? (offset+1)+'–'+Math.min(offset+50,report.matching)+' of '+report.matching : '0 results';
             find('admin-prev').disabled=offset===0;
             find('admin-next').disabled=offset+50>=report.matching;
             find('admin-sessions').innerHTML=titles.map((title,i)=>'<li>'+escape(title)+' <strong>'+perSession(report,i)+'</strong></li>').join('');
+            const assessmentTotals=report.learners.reduce((totals,row)=>({pre:totals.pre+Number(row.pre_count||0),post:totals.post+Number(row.post_count||0),wheel:totals.wheel+Number(row.wheel_count||0)}),{pre:0,post:0,wheel:0});
+            find('admin-assessment-summary').innerHTML='<p>Pre-assessment attempts <strong>'+assessmentTotals.pre+'</strong></p><p>Post-assessment attempts <strong>'+assessmentTotals.post+'</strong></p><p>Daily wheel spins <strong>'+assessmentTotals.wheel+'</strong></p><p class="where">Learner rows show average and best scores.</p>';
             const feedback=report.ratings;
             find('admin-feedback').innerHTML=feedback.submissions?'<p>'+feedback.submissions+' response'+(feedback.submissions===1?'':'s')+'</p><p>Content <strong>'+feedback.content+' / 5</strong></p><p>Delivery <strong>'+feedback.delivery+' / 5</strong></p>':'<p>No ratings for today yet.</p>';
             find('admin-audit').innerHTML=report.events.length?report.events.map(event=>'<li>'+escape(event.actor)+' '+(event.locked?'locked':'unlocked')+' '+escape(event.learner)+' · '+reportDate.format(event.created_at)+'</li>').join(''):'<li>No account changes.</li>';
@@ -587,12 +589,12 @@ function drawAdmin() {
         const button=event.currentTarget,query=filter.value;
         button.disabled=true;
         try {
-            const rows=[['Name','Google email','First sign-in (UTC)','Last activity (UTC)','Status','Sessions completed','XP','Assessments','Completed sessions']];
+            const rows=[['Name','Google email','First sign-in (UTC)','Last activity (UTC)','Status','Sessions completed','XP','Total assessments','Pre attempts','Pre average /25','Pre best /25','Post attempts','Post average /25','Post best /25','Wheel spins','Wheel average /5','Wheel best /5','Completed sessions']];
             let cursor=0,batch;
             do {
                 batch=await apiData(reportUrl(query,cursor));
                 rows.push(...batch.learners.map(row=>[row.name,row.email,new Date(row.joined_at).toISOString(),new Date(row.last_seen).toISOString(),
-                    row.locked?'Locked':'Active',row.completed,row.completed*100+row.quiz_xp,row.assessments,validSessions(row.sessions).map(index=>titles[index]).join(' | ')]));
+                    row.locked?'Locked':'Active',row.completed,row.completed*100+row.quiz_xp,row.assessments,row.pre_count||0,row.pre_avg??0,row.pre_best??'',row.post_count||0,row.post_avg??0,row.post_best??'',row.wheel_count||0,row.wheel_avg??0,row.wheel_best??'',validSessions(row.sessions).map(index=>titles[index]).join(' | ')]));
                 cursor+=batch.learners.length;
             } while(batch.learners.length && cursor<batch.matching);
             downloadCsv('JIET-learners-'+istDate(now()).date+'.csv',rows);
@@ -712,7 +714,7 @@ const quizTitles={daily:'Daily MCQ wheel',pre:'Pre-assessment',post:'Post-assess
 function drawQuiz(kind,index) {
     const daily=kind==='daily';
     const detail=daily?'Spin to reveal five questions. Earn 20 XP per correct answer.':
-        kind==='pre'?'Use these three questions to see what to focus on before studying.':'Check what you learned. Earn 10 XP per correct answer.';
+        kind==='pre'?'Answer 25 unique questions to see what to focus on before studying.':'Answer 25 unique questions to check what you learned. Earn 10 XP per correct answer.';
     main.innerHTML='<section class="wrap section simple">'+intro+'<h2>'+quizTitles[kind]+(daily?'':' · Session '+(index+1))+'</h2><p class="lede">'+detail+
         '</p><p><a href="'+(daily?'#path':'#lesson/'+(index+1))+'">Back to '+(daily?'sessions':'session')+'</a></p>'+
         '<div id="quiz-panel" class="card" aria-live="polite">'+(offlineMode?'Go online to take scored assessments.':'Loading questions…')+'</div></section>';
