@@ -579,7 +579,16 @@ function drawAdmin() {
     find('admin-prev').onclick=()=>{offset=Math.max(0,offset-50);refresh();};
     find('admin-next').onclick=()=>{offset+=50;refresh();};
     find('admin-refresh').onclick=()=>refresh();
-    find('send-notify').onclick=async()=>{const button=find('send-notify');button.disabled=true;try{const result=await apiData('/api/admin/notify',postJson({template:find('notify-template').value,title:find('notify-title').value,body:find('notify-body').value,uid:find('notify-target').value}));status.textContent=(result.template||'custom')+' message sent to '+result.sent+' learner(s).';find('notify-title').value='';find('notify-body').value='';}catch(error){status.textContent=error.message;}finally{button.disabled=false;}};
+    const messageTemplates={
+        welcome:{title:'Welcome to JIET Code Lab',body:'Welcome to JIET Code Lab. Start with your notes, then complete today’s learning checklist.'},
+        appreciation:{title:'Great work in JIET Code Lab',body:'Thank you for showing up and practising today. Your consistency is building placement-ready confidence.'},
+        reminder:{title:'Your JIET learning reminder',body:'You have pending learning tasks. Complete your notes, two problems, daily wheel and feedback today.'},
+        custom:{title:'',body:''}
+    };
+    const template=find('notify-template'),titleField=find('notify-title'),bodyField=find('notify-body');
+    const fillTemplate=()=>{const preset=messageTemplates[template.value]||messageTemplates.custom;titleField.value=preset.title;bodyField.value=preset.body;titleField.placeholder=preset.title||'Subject / notification title';bodyField.placeholder=preset.body||'Message body';};
+    template.onchange=fillTemplate;fillTemplate();
+    find('send-notify').onclick=async()=>{const button=find('send-notify');button.disabled=true;try{const result=await apiData('/api/admin/notify',postJson({template:template.value,title:titleField.value,body:bodyField.value,uid:find('notify-target').value}));status.textContent=(result.template||'custom')+' message sent to '+result.sent+' learner(s).';titleField.value='';bodyField.value='';}catch(error){status.textContent=error.message;}finally{button.disabled=false;}};
     find('learners-csv').onclick=async event=>{
         const button=event.currentTarget,query=filter.value;
         button.disabled=true;
