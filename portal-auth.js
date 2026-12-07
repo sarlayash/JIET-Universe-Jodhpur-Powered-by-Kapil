@@ -64,10 +64,8 @@ const adminAllowed=(env,user)=>String(env.JIET_ADMIN_EMAILS||'').toLowerCase().s
 const istHour=now=>Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'numeric',hourCycle:'h23'}).format(new Date(now)));
 const learnerWindowOpen=now=>{const hour=istHour(now);return hour>=8&&hour<20;};
 async function ensureNoticeTables(db) {
-    await db.batch([
-        db.prepare('CREATE TABLE IF NOT EXISTS portal_notifications (id INTEGER PRIMARY KEY, uid TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL, read_at INTEGER)'),
-        db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS portal_notifications_once ON portal_notifications(uid,kind)')
-    ]);
+    await db.prepare('CREATE TABLE IF NOT EXISTS portal_notifications (id INTEGER PRIMARY KEY, uid TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL, read_at INTEGER)').run();
+    await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS portal_notifications_once ON portal_notifications(uid,kind)').run();
 }
 async function queueNotice(db,env,uid,kind,title,body,email,now) {
     await ensureNoticeTables(db);
