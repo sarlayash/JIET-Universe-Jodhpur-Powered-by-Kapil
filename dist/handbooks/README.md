@@ -11,3 +11,5 @@ Seven-decision SCAN method: Sort by finish time, Compare compatibility, Accept t
 Ten capstones are integrated into the session briefs: activity selection, interval partitioning, job sequencing, fractional knapsack, Kruskal MST, Dijkstra, Huffman coding, optimal merge, greedy two pointers, and minimum interval covering. Each brief carries an input/output contract, acceptance tests, viva prompts, complexity expectations, and portfolio evidence.
 
 The original PDFs remain the source documents supplied for this integration.
+
+Dashboard integration: SCAN and the 10-capstone roadmap are visible under Sessions.
