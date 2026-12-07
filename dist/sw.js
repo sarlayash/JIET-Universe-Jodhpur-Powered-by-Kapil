@@ -1,6 +1,6 @@
 
-const cacheName='jiet-learning-shell-2026-12-08-v5';
-const shell=['index.html','app.js','schedule.js','style.css','manifest.webmanifest',
+const cacheName='jiet-learning-shell-2026-12-06-v4';
+const shell=['index.html','app.js','schedule.js','style.css','powerbi.css','gmail.css','manifest.webmanifest',
     'assets/hero.jpg','assets/jodhpur.jpg','assets/icon-192.png','assets/icon-512.png'];
 const root=new URL('./',self.location.href);
 const address=file=>new URL(file,root).href;
@@ -20,3 +20,5 @@ self.addEventListener('fetch',event=>{
     if(!navigation&&!allowed.has(url.href))return;
     event.respondWith(fetch(request).catch(()=>caches.match(navigation?address('index.html'):url.href)));
 });
+
+
