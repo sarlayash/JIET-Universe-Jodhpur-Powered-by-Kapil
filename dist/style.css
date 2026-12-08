@@ -19,3 +19,25 @@ nav [aria-current=page]{color:var(--lime)}
 /* New visual system: indigo foundation, cyan progress, coral actions. */
 body{background:var(--cream)}.top,footer,.hero{background:var(--green)}.mark,button,.button{background:var(--lime);color:#0e1835}.hero figure{background:#273563}.hero figcaption{background:#111936e8;color:var(--lime)}.hero .eyebrow{color:var(--lime)}.hero .lede,.hero .status{color:#d9e4ff}.card{border-color:var(--line);box-shadow:0 8px 24px #11193612}.secondary{background:#fff;border-color:#aeb9d7;color:var(--ink)}.pill{background:#dcf8f3;color:#1a386b}.flow li,th{background:#e8edff}.flow li+li::before{color:var(--pine)}pre{background:#e9edfa}.trace{background:#e8f8f5}.tokens .selected{background:var(--lime);border-color:#2da99e}.tokens .rejected{background:#ffe5de;border-color:var(--coral)}.lesson-head::after{background:linear-gradient(90deg,var(--coral),var(--lime),#7c8cff)}.banner{background:#202c60}.banner div{background:#111936ed}.output-node{background:#fff4d6;border-color:var(--gold)}.input-node{background:#e9edff;border-color:#9aa9d8}.logic-visual .flow-line{color:var(--coral)}
 
+
+/* Left navigation shell */
+@media (min-width: 901px){
+  .top{position:fixed;inset:0 auto 0 0;width:272px;z-index:20;min-height:100vh;box-shadow:8px 0 24px rgba(10,24,58,.16)}
+  .top-inner{width:100%;height:100vh;min-height:100vh;padding:28px 22px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:28px}
+  .brand{align-items:flex-start;padding:2px 6px 18px;border-bottom:1px solid rgba(255,255,255,.16)}
+  nav{display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
+  nav a{display:block;padding:12px 13px;border-radius:10px;color:#fff;font-weight:750}
+  nav a:hover,nav a[aria-current=page]{background:rgba(89,225,208,.18);text-decoration:none;color:var(--lime)}
+  .top-actions{margin-top:auto;display:grid;gap:12px}
+  .profile-menu,.top-icon{color:#fff;padding:10px 12px;border-radius:10px}
+  .profile-menu:hover,.top-icon:hover{background:rgba(255,255,255,.1)}
+  .top-logout{width:100%;background:#fff;color:var(--green)}
+  .clock{text-align:left;padding:14px 12px 0;border-top:1px solid rgba(255,255,255,.16)}
+  main,footer{margin-left:272px}
+  footer .footer-inner{width:min(1200px,88vw)}
+}
+@media (max-width: 900px){
+  .top-inner{flex-wrap:wrap;padding-top:12px;padding-bottom:12px}
+  nav{order:3;width:100%;overflow-x:auto;gap:12px;padding-bottom:2px}
+  nav a{white-space:nowrap}
+}
