@@ -1,5 +1,5 @@
 
-const cacheName='jiet-learning-shell-2026-12-08-v8';
+const cacheName='jiet-learning-shell-2026-12-08-v9';
 const shell=['index.html','app.js','schedule.js','style.css','powerbi.css','gmail.css','landing.css','manifest.webmanifest',
     'assets/hero.jpg','assets/jodhpur.jpg','assets/icon-192.png','assets/icon-512.png','assets/visual-morning.png','assets/visual-shopping.png','assets/visual-campus.png'];
 const root=new URL('./',self.location.href);
