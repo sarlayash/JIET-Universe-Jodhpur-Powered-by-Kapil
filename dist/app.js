@@ -930,8 +930,11 @@ tick();
 if (googleHere && navigator.onLine) googleClient().catch(()=>{});
 setInterval(tick,1000);
 setInterval(()=>{
-    if (profile && googleUser && !document.hidden) apiData('/api/profile',{},googleUser).catch(()=>{});
+    if (profile && googleUser && !document.hidden) { apiData('/api/profile',{},googleUser).catch(()=>{}); showNotifications(); }
 },60000);
+setInterval(()=>{
+    if (profile && googleUser && !document.hidden) apiData('/api/notifications',{},googleUser).catch(()=>{});
+},300000);
 addEventListener('hashchange',()=>{render();scrollTo(0,0);});
 document.addEventListener('visibilitychange',()=>{if (!document.hidden) tick();});
 
