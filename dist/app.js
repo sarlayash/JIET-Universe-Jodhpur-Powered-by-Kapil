@@ -353,7 +353,7 @@ function dailyFlowPanel() {
     const days=['Day 1','Day 2','Day 3','Day 4','Day 5','Day 6'];
     const focus=['Exchange arguments','Scheduling choices','Greedy proof','Limits and counterexamples','Placement patterns','Final revision'];
     const uid=googleUser?.uid||offlineUid;
-    const anyKey=(prefix,match)=>{try{return Object.keys(localStorage).some(key=>key.startsWith(prefix)&&(!match||match(key,read(key)));}catch{return false;}};
+    const anyKey=(prefix,match)=>{try{return Object.keys(localStorage).some(key=>key.startsWith(prefix)&&(!match||match(key,read(key))));}catch{return false;}};
     const flowDone=i=>{
         if(!profile)return false;
         const quiz=(kind)=>anyKey('jiet.quiz.'+uid+'.'+kind+'.',value=>value&&value!=='[]');
